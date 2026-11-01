@@ -458,6 +458,7 @@
           if (v.text.trim()) speechParts.push(v.text.trim());
           const span = document.createElement('span');
           span.className = 'verse';
+          span.dataset.ref = targets[i].book + '|' + targets[i].chapter + '|' + v.verse;
           if (highlight && targets[i].chapter === highlight.chapter &&
               v.verse >= highlight.verse && v.verse <= (highlight.verseEnd || highlight.verse)){
             span.classList.add('verse-highlight');
@@ -491,6 +492,8 @@
       }
       passagePanel.scrollTop = 0;
       showPanelState('content');
+      // Highlights and notes (notes.js) on the verses just shown.
+      if (window.BrpNotes) BrpNotes.decorate(passageBody);
 
       const hit = document.getElementById('search-hit');
       if (hit) hit.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -823,12 +826,25 @@
 
   function saveProgress(){
     try { localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress)); } catch (e) {}
+    recordChanges('tick:', progress, syncedProgress);
     forgetUnread();
     refreshProgressUI();
   }
 
+  // Ticks and start dates also go to sync.js, one item per key, so they sync
+  // with the app. Only what changed since the last save is recorded.
+  let syncedProgress = {}, syncedStarts = {};
+  function recordChanges(prefix, now, before){
+    if (!window.BrpSync) return;
+    const keys = new Set([...Object.keys(now), ...Object.keys(before)]);
+    keys.forEach(k => { if (now[k] !== before[k]) BrpSync.put(prefix + k, now[k] == null ? null : now[k]); });
+    Object.keys(before).forEach(k => delete before[k]);
+    Object.assign(before, now);
+  }
+
   function setDone(key, done){
-    if (done) progress[key] = 1;
+    // A tick keeps the day it was made, for the reading streak.
+    if (done) progress[key] = isoDate();
     else delete progress[key];
     // The first tick starts the plan's count of unread days.
     const plan = planOf(key);
@@ -843,7 +859,35 @@
   const START_STORAGE_KEY = 'brp-start-v1';
   let starts = {};
   try { starts = JSON.parse(localStorage.getItem(START_STORAGE_KEY)) || {}; } catch (e) {}
-  function saveStarts(){ try { localStorage.setItem(START_STORAGE_KEY, JSON.stringify(starts)); } catch (e) {} }
+  function saveStarts(){
+    try { localStorage.setItem(START_STORAGE_KEY, JSON.stringify(starts)); } catch (e) {}
+    recordChanges('start:', starts, syncedStarts);
+  }
+
+  // With sync.js, its items are the source of truth: bring in what was kept
+  // here before (first time only), then read ticks and starts from them.
+  function loadFromSync(){
+    if (!window.BrpSync) return;
+    progress = BrpSync.under('tick:');
+    starts = BrpSync.under('start:');
+    syncedProgress = Object.assign({}, progress);
+    syncedStarts = Object.assign({}, starts);
+    try {
+      localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress));
+      localStorage.setItem(START_STORAGE_KEY, JSON.stringify(starts));
+    } catch (e) {}
+  }
+  if (window.BrpSync){
+    BrpSync.seed(progress, starts);
+    loadFromSync();
+    // Changes from the app or another browser: show them.
+    BrpSync.onRemote(() => {
+      loadFromSync();
+      forgetUnread();
+      refreshProgressUI();
+      if (window.BrpNotes) BrpNotes.refresh();
+    });
+  }
 
   const planOf = key => key.split(':')[0];
   const midnight = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -1085,6 +1129,7 @@
     updatePlanBar();
     updateProgressSummary();
     updateTodayCard();
+    if (window.BrpNotes) BrpNotes.refresh();
   }
 
   document.querySelectorAll('.plan-switch-btn').forEach(btn => {
@@ -1306,7 +1351,8 @@
         incoming[key] && ALL_PLANS.some(plan => getUnits(plan).byKey[key] !== undefined));
       if (!valid.length){ showProgressStatus('No readings found in that file.'); return; }
       const added = valid.filter(key => !isDone(key)).length;
-      valid.forEach(key => { progress[key] = 1; });
+      // Keep the day on ticks already here (imported ones don't say when they were read).
+      valid.forEach(key => { if (!progress[key]) progress[key] = 1; });
       // Start dates come too; the earlier of the two wins.
       Object.entries((data && data.starts) || {}).forEach(([plan, day]) => {
         if (PLAN_NAMES[plan] && /^\d{4}-\d{2}-\d{2}$/.test(day) && (!starts[plan] || day < starts[plan])) starts[plan] = day;
@@ -1417,6 +1463,13 @@
   };
   document.getElementById('back-home-btn').onclick = () => history.back();
   window.addEventListener('popstate', () => { if (!readingView.hidden) showHomeView(); });
+
+  // notes.js sorts by book order and opens a noted verse with these.
+  window.BrpBooks = BOOK_ORDER;
+  window.BrpOpenVerse = (book, chapter, verse) => {
+    showReadingView();
+    loadPassage(book, String(chapter), null, { book, chapter, verse, verseEnd: verse });
+  };
 
   // ---------------- Verse search ----------------
   const verseSearchForm = document.getElementById('verse-search');
