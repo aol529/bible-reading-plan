@@ -74,6 +74,9 @@
     sheet.id = 'verse-sheet';
     sheet.className = 'verse-sheet';
     sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-label',label);
+    sheet.setAttribute('aria-modal','true');
+    sheet.returnFocus=selection[0];
     sheet.setAttribute('aria-label', ref.label);
     sheet.innerHTML = `
       <div class="verse-sheet-head">
@@ -94,6 +97,10 @@
         ${COLOURS.map(c => `<button type="button" class="swatch hl-swatch-${c}${hl === c ? ' on' : ''}" data-colour="${c}" aria-label="${c}"${hl === c ? ' aria-pressed="true"' : ''}></button>`).join('')}
         ${colours.some(Boolean) ? '<button type="button" class="download-btn" id="vs-unhl">Remove</button>' : ''}
       </div>
+      <details class="organise"><summary>Organise this verse</summary>
+      <label><input type="checkbox" id="org-pin"> Pin</label> <label><input type="checkbox" id="org-fav"> Favourite</label>
+      <label>Collection <input id="org-collection" maxlength="60" placeholder="Encouragement"></label>
+      <label>Tags <input id="org-tags" maxlength="160" placeholder="Hope, grace"></label></details>
       <label for="vs-note">Note on ${esc(ref.label)}</label>
       <textarea id="vs-note" rows="3" placeholder="What stood out to you?">${esc(note)}</textarea>
       <div class="verse-sheet-row">
@@ -102,6 +109,7 @@
         <button type="button" class="download-btn primary" id="vs-save">Done</button>
       </div>`;
     document.body.appendChild(sheet);
+    Discovery.organise(id);
     const save = () => {
       const v = $('vs-note').value.trim();
       if (v !== note) BrpSync.put('note:' + id, v || null);
@@ -147,9 +155,16 @@
     };
     const del = $('vs-delete');
     if (del) del.onclick = () => { BrpSync.put('note:' + id, null); closeSheet(); refresh(); };
-    sheet.addEventListener('keydown', e => { if (e.key === 'Escape'){ e.stopPropagation(); save(); } });
+    sheet.addEventListener('keydown',e=>{
+      if(e.key==='Escape'){e.stopPropagation();save();return;}
+      if(e.key!=='Tab')return;
+      const controls=[...sheet.querySelectorAll('button:not(:disabled),summary,input,textarea')].filter(x=>x.getClientRects().length);
+      const first=controls[0],last=controls.at(-1);
+      if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+      else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+    });
   }
-  function closeSheet(){ const s = $('verse-sheet'); if (s) s.remove(); }
+  function closeSheet(){ const s = $('verse-sheet'); if(s){s.remove();s.returnFocus?.focus?.({preventScroll:true});} }
 
   // ---------------- Journal list ----------------
   // Every noted, highlighted or bookmarked verse, filtered by kind, colour or

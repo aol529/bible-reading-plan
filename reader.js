@@ -15,7 +15,7 @@ const ReaderUI = (() => {
     const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch{}};
     let options=read(key), focus=false, current='', ready=false, restore=false;
     const dialog=$('reader-settings');
-    const verses=()=>[...body.querySelectorAll('.verse[data-ref]')];
+    const verses=()=>[...body.querySelectorAll(body.dataset.layout==='secondary'?'.parallel-text[data-ref]':'.verse[data-ref]')];
     function anchor(){
       if(!ready || view.hidden || !panel.clientHeight)return null;
       const top=panel.getBoundingClientRect().top+12;

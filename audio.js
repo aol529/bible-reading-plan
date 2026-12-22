@@ -62,6 +62,9 @@ const BrpAudio = (() => {
     // ----- UI -----
     function show() {
       const can = voices.length > 0 && items.length > 0;
+      if(window.navigator?.mediaSession){
+        try{navigator.mediaSession.playbackState=state==='idle'?'none':state;}catch{}
+      }
       o.listen.hidden = !can;
       $('audio-bar').hidden = state === 'idle' && !finished;
       o.listen.classList.toggle('playing', state !== 'idle');
@@ -82,7 +85,7 @@ const BrpAudio = (() => {
     function follow(el) {
       if (!el || !el.getBoundingClientRect) return;
       const r = el.getBoundingClientRect(), box = o.panel && typeof getComputedStyle === 'function' && getComputedStyle(o.panel).overflowY !== 'visible' ? o.panel.getBoundingClientRect() : {top: 0, bottom: window.innerHeight};
-      if (r.top < box.top + 40 || r.bottom > box.bottom - 120) if (el.scrollIntoView) el.scrollIntoView({block: 'center', behavior: 'smooth'});
+      if (r.top < box.top + 40 || r.bottom > box.bottom - 120) if (el.scrollIntoView) el.scrollIntoView({block: 'center', behavior: 'auto'});
     }
 
     // ----- speaking -----
@@ -149,6 +152,11 @@ const BrpAudio = (() => {
     $('audio-mark').onclick = () => { if (o.mark) o.mark(); finished = false; show(); };
     const sel = $('audio-voice');
     if (sel) sel.onchange = () => { prefs.voice = sel.value; save(); if (state === 'playing') speak(at); };
+    if(window.navigator?.mediaSession){
+      const controls={play:()=>{if(items.length&&state!=='playing')play(at);},pause:()=>{if(state==='playing')pause();},
+        stop,previoustrack:()=>{if(items.length)jump(-1);},nexttrack:()=>{if(items.length)jump(1);}};
+      for(const [action,fn] of Object.entries(controls))try{navigator.mediaSession.setActionHandler(action,fn);}catch{}
+    }
     loadVoices();
     synth.addEventListener('voiceschanged', loadVoices);
 
@@ -173,6 +181,7 @@ const BrpAudio = (() => {
       clear() { stop(); items = []; key = ''; show(); },
       stop,
       playFrom(ref) { const i = items.findIndex(x => x.ref === ref); if (i >= 0) play(i); },
+      pauseIfPlaying(){if(state==='playing')pause();},
       playing: () => state === 'playing',
       available: () => voices.length > 0 && items.length > 0,
     };

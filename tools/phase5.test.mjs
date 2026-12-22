@@ -3,8 +3,9 @@ import {simulate} from './browser-fixture.mjs';
 const wait=()=>new Promise(resolve=>setImmediate(resolve));
 const fetch=async()=>({json:async()=>({verses:Array.from({length:12},(_,i)=>({verse:i+1,text:'Verse '+(i+1)}))})});
 let played=false, copied='';
+const media={};
 const features={
- navigator:{clipboard:{writeText:async t=>{copied=t}}},
+ navigator:{mediaSession:{setActionHandler:(k,fn)=>{media[k]=fn;}},clipboard:{writeText:async t=>{copied=t}}},
  speechSynthesis:{getVoices:()=>[{lang:'en'}],addEventListener(){},cancel(){played=false},speak(){played=true},pause(){played=false},resume(){played=true}},
  SpeechSynthesisUtterance:class{}
 };
@@ -48,6 +49,10 @@ e['reader-focus'].click();assert(!e['reading-view'].classList.contains('focus-mo
 const audio=e['passage-listen-btn'];
 const speechStart=()=>new Promise(r=>setTimeout(r,60));
 audio.click();await speechStart();assert(played && !e['reader-stop'].hidden);
+media.pause();assert(!played);
+media.play();await speechStart();assert(played);
+ctx.brpAudio.pauseIfPlaying();assert(!played);
+audio.click();await speechStart();assert(played);
 audio.click();assert(!played);
 audio.click();await speechStart();assert(played);
 e['reader-stop'].click();assert(!played && e['reader-stop'].hidden);

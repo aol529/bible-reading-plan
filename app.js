@@ -46,7 +46,6 @@
     { code:'kjv',   label:'KJV',   name:'King James Version' },
     { code:'asv',   label:'ASV',   name:'American Standard Version' },
     { code:'bbe',   label:'BBE',   name:'Bible in Basic English' },
-    { code:'ylt',   label:'YLT',   name:"Young's Literal Translation" },
     { code:'darby', label:'DARBY', name:'Darby Translation' }
   ];
   function saved(key){ try { return localStorage.getItem(key); } catch { return null; } }
@@ -84,6 +83,7 @@
     '2 Timothy','Titus','Philemon','Hebrews','James','1 Peter','2 Peter','1 John','2 John',
     '3 John','Jude','Revelation'
   ];
+  OfflineBible.configure(BOOK_ORDER);
   const BOOK_CHAPTERS = {
     'Genesis':50,'Exodus':40,'Leviticus':27,'Numbers':36,'Deuteronomy':34,'Joshua':24,'Judges':21,'Ruth':4,
     '1 Samuel':31,'2 Samuel':24,'1 Kings':22,'2 Kings':25,'1 Chronicles':29,'2 Chronicles':36,'Ezra':10,'Nehemiah':13,
@@ -323,7 +323,7 @@
     const rect = passagePanel.getBoundingClientRect();
     const vh = window.innerHeight || document.documentElement.clientHeight;
     const fullyVisible = rect.top >= 0 && rect.bottom <= vh;
-    if (!fullyVisible) passagePanel.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (!fullyVisible) passagePanel.scrollIntoView({ block: 'start', behavior: 'auto' });
   }
 
   function showPanelState(state){
@@ -349,7 +349,9 @@
   // (e.g. tapping Next several times quickly) can't overwrite it.
   let loadSeq = 0;
 
+  const discovery=Discovery.mount({books:BOOK_ORDER,versions:TRANSLATIONS,current:()=>currentTranslation});
   async function loadPassage(book, chapters, linkEl, highlight, ref){
+    discovery.cancel();
     const seq = ++loadSeq;
     currentPassage = { book, chapters, linkEl, highlight, ref: ref || null };
     if(document.getElementById('verse-sheet')) document.getElementById('vs-save')?.click();
@@ -368,8 +370,7 @@
 
     try {
       const chapterResults = await Promise.all(targets.map(t =>
-        fetch('https://bible-api.com/' + encodeURIComponent(t.book + ' ' + t.chapter) + '?translation=' + currentTranslation.code)
-          .then(r => r.json())
+        OfflineBible.read(currentTranslation.code, t.book, t.chapter)
       ));
       if (seq !== loadSeq) return;
 
@@ -406,6 +407,7 @@
         passageBody.innerHTML = '<div class="passage-error">Couldn\'t load this passage.</div>';
       }
 
+      discovery.passage(targets);
       if (window.brpAudio) brpAudio.load(JSON.stringify([currentTranslation.code, book, chapters, ref ? [ref.plan, ref.index, ref.seg] : null]), passageBody);
 
       passageTitle.textContent = title;
@@ -426,7 +428,7 @@
       const hit = document.getElementById('search-hit');
       const restored=reader.loaded();
       if (restored) scrollPassageIntoViewIfNeeded();
-      else if (hit) hit.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      else if (hit) hit.scrollIntoView({ block: 'center', behavior: 'auto' });
       else scrollPassageIntoViewIfNeeded();
     } catch (e) {
       if (seq !== loadSeq) return;
@@ -509,7 +511,7 @@
 
     if (scrollToToday && isTodayVisibleMonth(month)){
       const todayRow = body.querySelector('tr.today');
-      if (todayRow) todayRow.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (todayRow) todayRow.scrollIntoView({ block: 'center', behavior: 'auto' });
     }
     syncPassageHeight();
   }
@@ -1208,7 +1210,7 @@
     updatePlanBar();
     updateProgressSummary();
     updateTodayCard();
-    if (window.brpStats) brpStats.draw();
+    if (window.brpStats && page==='plans') brpStats.draw();
     if (window.BrpNotes) BrpNotes.refresh();
   }
 
@@ -1557,6 +1559,7 @@
     if (push && next !== page) history.pushState({page:next},'');
     page = next;
     if(page === "today") refreshDashboard();
+    if(page==='plans')window.brpStats?.draw();
     document.getElementById('active-plan').hidden = page !== 'today';
     if (page !== 'more' && resetBtn.classList.contains('confirm')){
       clearTimeout(resetArmedTimer);
@@ -1647,13 +1650,11 @@
   verseSearchForm.addEventListener('submit', function(e){
     e.preventDefault();
     const query = verseSearchInput.value;
-    if (!query.trim()) return;
-    const result = parseVerseQuery(query);
-    if (result.error){
-      verseSearchError.textContent = result.error;
-      verseSearchError.hidden = false;
-      return;
-    }
+    discovery.remember(query);
+    const result = query.trim()?parseVerseQuery(query):{error:true};
+    verseSearchError.hidden=true;
+    if(result.error || !discovery.direct()){discovery.search();return;}
+    discovery.clear();
     verseSearchError.hidden = true;
     showReadingView();
     loadPassage(result.book, String(result.chapter), null, result.verse ? result : null);
@@ -1741,8 +1742,7 @@
     browseGrid.innerHTML = '<div class="browse-loading">Loading verses…</div>';
 
     try {
-      const data = await fetch('https://bible-api.com/' + encodeURIComponent(book + ' ' + chapter) + '?translation=' + currentTranslation.code)
-        .then(r => r.json());
+      const data = await OfflineBible.read(currentTranslation.code, book, chapter);
       browseGrid.innerHTML = '';
       if (!data || !data.verses || !data.verses.length){
         browseGrid.innerHTML = '<div class="browse-loading">Couldn\'t load that chapter.</div>';
@@ -1854,8 +1854,7 @@
     const cached=saved(key);
     if(cached){ dash('quote').textContent=cached; return; }
     try {
-      const response=await fetch('https://bible-api.com/'+encodeURIComponent(verseBook+' '+verseChapter)+'?translation='+version.code);
-      const data=await response.json();
+      const data=await OfflineBible.read(version.code, verseBook, verseChapter);
       const text=data.verses.find(v=>Number(v.verse)===verseNumber)?.text.trim();
       if(!text || version.code!==verseVersion || dash('ref').textContent!==label) return;
       dash('quote').textContent=text;
@@ -1930,7 +1929,7 @@
       toast(kind === 'catch-up' ? 'One extra reading a day until you\u2019re caught up.' : 'Fresh start. Missed days forgiven; your ticks are kept.');
     }
   });
-  BrpSync.onRemote(() => brpStats && brpStats.draw());
+  BrpSync.onRemote(() => page==='plans' && brpStats.draw());
   window.brpPrayer = BrpPrayer.mount({today: isoDate});
   window.brpStudy = BrpStudy.mount({chapters: BOOK_CHAPTERS, today: isoDate, open: (b, c, v) => window.BrpOpenVerse(b, c, v)});
   // Study this reading: opens the entry already linked to this plan reading, or starts one.
@@ -1942,7 +1941,7 @@
     brpStudy.open(found ? found.id : null, {plan: unit.key, label: (unit.label + ' · ' + unit.segs.map(x => formatReading(x.b, x.c)).join(', ')).slice(0, 120)});
   };
   document.getElementById('dash-stats').onclick = e => { e.preventDefault(); navigate('plans', true, false); document.getElementById('reading-stats').scrollIntoView({block:'start'}); };
-  brpStats.draw();
+  if(page==='plans')brpStats.draw();
 
   // Update the local date without discarding open notes or leaving the reader.
   (function nextHour(){

@@ -99,7 +99,7 @@
     // Older anon keys are JWTs and go in Authorization too; sb_publishable_ keys only in apikey.
     if (SUPABASE_KEY.startsWith('eyJ')) headers.Authorization = 'Bearer ' + SUPABASE_KEY;
     const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + fn, { method: 'POST', headers, body: JSON.stringify(body) });
-    if (!r.ok) throw new Error('Sync failed (HTTP ' + r.status + ')');
+    if (!r.ok) throw Object.assign(new Error('Sync failed (HTTP ' + r.status + ')'), {status: r.status});
     return r.json();
   }
 
@@ -116,10 +116,16 @@
     }
     running = (async () => {
       try {
-        const pending = [...dirty].map(k => ({ k, v: state.items[k].v, t: state.items[k].t }));
+        const queued = [...dirty].map(k => ({ k, v: state.items[k].v, t: state.items[k].t }));
+        const pending=queued.filter(x=>x.k.length>0 && x.k.length<=200 &&
+          JSON.stringify(x.v ?? null).length<=20000);
+        const blocked=queued.length-pending.length;
         for (let i = 0; i < pending.length; i += 1000){
           const batch = pending.slice(i, i + 1000);
-          await rpc('sync_push', { p_code: code, p_items: batch });
+          // sync_push_checked comes with supabase/phase-12-1.sql; until that is run, the plain push still works.
+          const count=await rpc('sync_push_checked', { p_code: code, p_items: batch })
+            .catch(e => e.status === 404 ? rpc('sync_push', { p_code: code, p_items: batch }).then(() => batch.length) : Promise.reject(e));
+          if(count!==batch.length)throw Error('Sync was not confirmed. Changes are still pending.');
           if (!active()) return 0;
           batch.forEach(x => { if (state.items[x.k] && state.items[x.k].t === x.t) dirty.delete(x.k); });
           save();
@@ -141,7 +147,7 @@
           if (state.seq <= previous) throw new Error('Invalid sync cursor');
         }
         state.lastSync = Date.now();
-        error = null;
+        error = blocked ? blocked+' oversized changes pending. Shorten long notes and retry.' : null;
         save();
         return changed.length;
       } catch (e){

@@ -854,3 +854,41 @@ tr.missed td.day::after{ content:'\2022'; margin-left:3px; }
 .reader-voice .audio-bar button{box-shadow:none;min-width:40px}
 .audio-bar #audio-sleep.on{border-color:var(--gold);color:var(--gold-deep)}
 .verse.verse-speaking{background:color-mix(in srgb,var(--gold) 22%,transparent);border-radius:4px;box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 22%,transparent)}
+#connection-state {background:var(--surface-2);color:var(--ink);border-bottom:1px solid var(--line-soft);text-align:center;font:500 14px/1.5 system-ui;padding:9px 16px}
+.discovery{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0;container-type:inline-size}
+.discovery :is(input,select,button),.organise input:not([type=checkbox]){background:var(--surface);color:var(--ink);font:inherit;font-size:14px;padding:9px;border:1px solid var(--line);border-radius:10px;min-height:42px;min-width:0;max-width:100%;box-sizing:border-box}
+.discovery :is(input,select){flex:1 1 138px}
+.discovery button,.find-result,.organise summary{cursor:pointer}
+.find-hint,#find-info,#compare-status{font:14px/1.5 system-ui;color:var(--gold-deep);margin:6px 0}
+.find-result{display:grid;text-align:left;gap:5px;padding:14px;width:100%;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:12px;margin:7px 0;overflow-wrap:anywhere}
+.find-result strong{color:var(--gold-deep)}
+.organise{padding:10px 0}.organise label{display:inline-block;margin:5px}
+#passage-body{container-type:inline-size}
+#passage-body[data-layout=both] p{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.parallel-text{display:block;color:var(--text-body);border-inline-start:2px solid var(--gold);padding-inline-start:12px;margin-bottom:12px;overflow-wrap:anywhere}
+#passage-body[data-layout=primary] .parallel-text,#passage-body[data-layout=secondary] .verse{display:none}
+@container (min-width:530px){#passage-body[data-layout=both] p{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px}}
+
+/* Reading comfort */
+#access-panel label{display:flex;align-items:center;gap:.75rem;min-height:46px;line-height:1.45;cursor:pointer}
+#access-panel input{width:21px;height:21px;flex-shrink:0;accent-color:var(--gold-deep)}
+#privacy-cover{background:var(--surface);color:var(--ink);padding:2rem;border:1px solid var(--line);border-radius:18px;max-width:88vw;text-align:center}
+#privacy-cover::backdrop{background:#10291f;opacity:1}
+#draft-list>div{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+#draft-list button{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:10px;cursor:pointer}
+#draft-list button:first-child{flex:1;text-align:left}
+:focus-visible{outline:3px solid var(--gold-deep);outline-offset:3px}
+:root[data-contrast=high]{--bg-1:white;--bg-2:white;--surface:white;--surface-2:#f2f4f2;--ink:black;--text-body:black;--muted:#242424;--muted-2:#303030;--gold:#594000;--gold-deep:#3b2a00;--line:#363636;--line-soft:#656565;--error:#870000;--accent-fill:#093d2c;--accent-solid:#093d2c;--glow:transparent}
+:root[data-contrast=high]:is([data-theme=dark],[data-theme=amoled]){--bg-1:black;--bg-2:black;--surface:black;--surface-2:#101610;--ink:white;--text-body:white;--muted:#eee;--muted-2:#ddd;--gold:#ffe583;--gold-deep:#fff0aa;--line:#ccc;--line-soft:#999;--error:#ffbfbf}
+@media(prefers-color-scheme:dark){:root[data-contrast=high]:not([data-theme]){--bg-1:black;--bg-2:black;--surface:black;--surface-2:#101610;--ink:white;--text-body:white;--muted:#eee;--muted-2:#ddd;--gold:#ffe583;--gold-deep:#fff0aa;--line:#ccc;--line-soft:#999;--error:#ffbfbf}}
+:root[data-motion=reduce],:root[data-motion=reduce] *{scroll-behavior:auto!important;animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){html,body *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+@media(max-width:520px){
+  .reader-tools,.vs-tools,.verse-sheet-row,.sj-head,.sj-buttons,.pj-head,.discovery{flex-wrap:wrap;gap:6px}
+  .verse-sheet,.backup-box,dialog{box-sizing:border-box;overflow-wrap:anywhere}
+  #study-dialog,#prayer-dialog{max-height:90dvh;max-width:96vw;overflow-y:auto}
+  .verse-sheet button:not(.swatch),.discovery button,summary,.reader-tools button{min-height:44px}
+  .discovery>*{max-width:100%}
+  .backup-box summary{line-height:1.6;padding-block:6px}
+}
+:root[data-cover=pending] body{visibility:hidden}

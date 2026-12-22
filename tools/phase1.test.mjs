@@ -41,3 +41,33 @@ failed.put('tick:nt90:3',1);
 await failed.run();
 assert.deepEqual(JSON.parse(db.get(key)).dirty,['tick:nt90:3']);
 console.log('PASS: two tabs, deletion, dates, pagination, stale response, offline queue');
+linked('checked');
+let ack=0;
+const checked=tab(async(url,opts)=>{
+ if(url.endsWith('/sync_pull')) return {ok:true,json:()=>[]};
+ assert(url.endsWith('/sync_push_checked'));
+ assert.deepEqual(JSON.parse(opts.body).p_items.map(x=>x.k),['note:short']);
+ return {ok:true,json:()=>ack};
+});
+checked.put('note:short','Saved');
+checked.put('note:long','x'.repeat(20001));
+await checked.run();
+assert.deepEqual(JSON.parse(db.get(key)).dirty,['note:short','note:long']);
+ack=1;
+await checked.run();
+assert.deepEqual(JSON.parse(db.get(key)).dirty,['note:long']);
+console.log('PASS: unconfirmed and oversized records remain queued');
+// Before supabase/phase-12-1.sql is run the checked push is missing (404): the plain push is used.
+linked('older-server');
+const calls=[];
+const older=tab(async(url)=>{
+ calls.push(url.split('/').pop());
+ if(url.endsWith('/sync_push_checked')) return {ok:false,status:404,json:()=>({})};
+ if(url.endsWith('/sync_push')) return {ok:true,json:()=>5};
+ return {ok:true,json:()=>[]};
+});
+older.put('note:fallback','Saved');
+await older.run();
+assert.deepEqual(calls.slice(0,2),['sync_push_checked','sync_push']);
+assert.deepEqual(JSON.parse(db.get(key)).dirty,[]);
+console.log('PASS: falls back to sync_push until the new SQL is run');

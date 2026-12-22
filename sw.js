@@ -1,16 +1,17 @@
 // Offline support. The site itself: network first, so a deploy shows at once,
 // with the last copy kept for when there's no connection. Scripture from
 // bible-api.com never changes, so a saved chapter is used straight away.
-const SHELL = 'brp-shell-v1', BIBLE = 'brp-bible', FONTS = 'brp-fonts';
+const SHELL = 'brp-shell-v121', FONTS = 'brp-fonts';
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(SHELL);
     const page = await fetch('./', {cache: 'no-cache'});
+    if (!page.ok) throw Error("Cannot update offline page");
     const html = await page.clone().text();
-    await cache.put('./', page);
     const assets = [...html.matchAll(/(?:src|href)="([^"]+\?v=[0-9a-f]+)"/g)].map(m => m[1]);
     await cache.addAll([...new Set([...assets, 'manifest.json', 'img/icon/icon-192.png'])]);
+    await cache.put('./', page);
   })());
   self.skipWaiting();
 });
@@ -26,7 +27,7 @@ async function networkFirst(request) {
   const cache = await caches.open(SHELL);
   try {
     const response = await fetch(request);
-    if (response.ok) cache.put(request.mode === 'navigate' ? './' : request, response.clone());
+    if (response.ok) await cache.put(request.mode === 'navigate' ? './' : request, response.clone()).catch(()=>{});
     return response;
   } catch (e) {
     const hit = request.mode === 'navigate' ? await cache.match('./') : await cache.match(request);
@@ -51,8 +52,7 @@ self.addEventListener('fetch', event => {
   if (url.origin === location.origin) {
     if (url.pathname.endsWith('/sw.js')) return;
     event.respondWith(networkFirst(request));
-  } else if (url.hostname === 'bible-api.com') {
-    event.respondWith(cacheFirst(request, BIBLE));
+
   } else if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
     event.respondWith(cacheFirst(request, FONTS));
   }

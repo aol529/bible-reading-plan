@@ -151,7 +151,7 @@ const BrpStats = (() => {
     function flush() {
       if (!pending) return;
       const key = 'rt:' + iso(new Date()) + '|' + device;
-      BrpSync.put(key, (+BrpSync.value(key) || 0) + pending);
+      BrpSync.put(key, Math.min(86400,(+BrpSync.value(key) || 0) + pending));
       pending = 0;
     }
     setInterval(() => {

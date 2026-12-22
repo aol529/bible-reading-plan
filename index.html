@@ -11,14 +11,21 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;0,900;1,600&family=Lora:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet"/>
-<link rel="stylesheet" href="style.css?v=99edd1f9"/>
+<link rel="stylesheet" href="style.css?v=b4fbe5bf"/>
 <script>
+  try {
+    const settings=JSON.parse(localStorage.getItem('brp-comfort')||'{}');
+    if(settings.contrast)document.documentElement.dataset.contrast='high';
+    if(settings.motion)document.documentElement.dataset.motion='reduce';
+    if(settings.curtain)document.documentElement.dataset.cover='pending';
+  }catch{}
   // Apply a saved Light/Dark choice before first paint, so the page
   // doesn't flash the wrong theme while app.js loads.
   try { var t = localStorage.getItem('brp-theme'); if (['light','dark','sepia','amoled'].includes(t)) document.documentElement.dataset.theme = t; } catch (e) {}
 </script>
 </head>
 <body>
+<div id="connection-state" role="status" hidden>Offline · Saved chapters are available. Sync will retry when connected.</div>
 
 <div class="topbar"></div>
 
@@ -44,11 +51,19 @@
 </button>
 </div>
 <div data-page="bible" hidden><h1>Find a passage</h1><form class="verse-search" id="verse-search">
-  <input type="text" id="verse-search-input" aria-label="Bible passage" placeholder="Jump to any verse — e.g. John 3:16, or Malachi 2" autocomplete="off"/>
+  <input type="text" id="verse-search-input" aria-label="Search scripture and journal" list="find-history" maxlength="160" placeholder="John 3:16, faith, or &quot;good shepherd&quot;" autocomplete="off"/>
   <button type="submit">Go</button>
 </form>
 <div class="verse-search-error" id="verse-search-error" hidden></div>
 
+<datalist id="find-history"></datalist>
+<div class="discovery">
+<select id="find-type" aria-label="Search in"><option value="all">All sources</option><option value="scripture">Saved scripture</option><option value="note">Notes</option><option value="bm">Bookmarks</option><option value="hl">Highlights</option><option value="study">SOAP studies</option><option value="pr">Prayer requests</option><option value="pin">Pinned</option><option value="fav">Favourites</option><option value="org">Organised verses</option></select>
+<select id="find-book" aria-label="Filter by book"><option value="">All books</option></select>
+<input id="find-label" placeholder="Tag or collection" aria-label="Tag or collection"/>
+<button id="find-reset">Reset</button><button id="find-clear" hidden>Clear history</button></div>
+<p class="find-hint">Search words in saved chapters and your journal. Use quotes for an exact phrase. Choose a filter and press Go to browse. Recent searches stay on this device.</p>
+<div id="find-info" role="status"></div><div id="find-results"></div><button id="find-more" class="download-btn" hidden>More results</button>
 <div class="browse-toggle-row">
   <button type="button" id="browse-toggle-btn" aria-controls="browse-panel" aria-expanded="false" class="browse-toggle-btn">Or browse by book &#9662;</button>
 </div>
@@ -137,7 +152,10 @@
 </div>
 <div data-page="plans" hidden><section class="extras" id="reading-stats"></section></div>
 <div data-page="plans" hidden><section class="extras" id="plan-charts"></section></div>
-<div data-page="journal" hidden><h1>Journal</h1><section class="extras" id="prayer-journal"></section><section class="extras" id="study-journal"></section><section class="extras" id="my-notes"></section></div>
+<div data-page="journal" hidden><h1>Journal</h1><div id="draft-message" role="status"></div><section id="draft-list" aria-label="Drafts on this device" hidden></section>
+<details class="backup-box" open><summary>Prayer requests</summary><section class="extras" id="prayer-journal"></section></details>
+<details class="backup-box" open><summary>SOAP studies</summary><section class="extras" id="study-journal"></section></details>
+<details class="backup-box" open><summary>Notes and bookmarks</summary><section class="extras" id="my-notes"></section></details></div>
 <div data-page="today">
   <details class="daily-block" open>
     <summary>This week <strong id="dash-count"></strong></summary>
@@ -156,6 +174,14 @@
 </div>
 <div data-page="journal"><section class="extras" id="prayers"></section></div>
 <div data-page="more" hidden><h1>Settings</h1>
+<details class="backup-box" id="access-panel"><summary>Accessibility and privacy</summary>
+<label><input type="checkbox" id="access-contrast"> High contrast</label>
+<label><input type="checkbox" id="access-motion"> Reduce motion</label>
+<label><input type="checkbox" id="access-curtain"> Cover the screen when I leave</label>
+<label><input type="checkbox" id="access-pause"> Pause audio when I leave</label>
+<label><input type="checkbox" id="access-drafts"> Keep unfinished studies and prayer requests on this device</label>
+<p>Anyone using this browser can reveal the screen and read local drafts. Discard drafts in Journal.</p>
+<button id="access-hide" class="download-btn">Cover screen now</button><div id="access-message" role="status"></div></details>
 <section class="appearance"><label for="dash-name">Greeting name · this device only</label>
 <input type="text" id="dash-name" maxlength="32" placeholder="Optional name" autocomplete="off"><h2>Appearance</h2>
 <div id="themes" role="group" aria-label="Reading theme"><button type="button" data-style="auto">Auto</button><button type="button" data-style="light">Light</button><button type="button" data-style="dark">Dark</button><button type="button" data-style="sepia">Sepia</button><button type="button" data-style="amoled">AMOLED</button></div></section>
@@ -184,7 +210,6 @@
   <p id="offline-count"></p>
   <button type="button" class="download-btn primary offline-go" id="offline-upcoming">Next 14 readings</button>
   <p><label>Book <select id="offline-book"></select></label> <button type="button" class="download-btn offline-go" id="offline-book-go">Save book</button></p>
-  <button type="button" class="download-btn offline-go" id="offline-all">Whole Bible</button>
   <button type="button" class="download-btn" hidden id="offline-stop">Stop</button>
   <p><button type="button" class="download-btn" hidden id="offline-remove">Remove saved chapters</button></p>
   <div id="offline-status" role="status"></div>
@@ -285,14 +310,16 @@
 
   <aside class="passage-panel" id="passage-panel">
     <div class="passage-empty" id="passage-empty">Click a chapter reference to read it here.</div>
-    <div class="passage-loading" id="passage-loading" hidden><span class="spinner"></span> Loading passage…</div>
+    <div class="passage-loading" id="passage-loading" role="status" hidden><span class="spinner"></span> Loading passage…</div>
     <div class="passage-content" id="passage-content" hidden>
       <div class="passage-title-row">
-        <h2 id="passage-title"></h2>
+        <h2 id="passage-title" aria-live="polite"></h2>
 
       </div>
       <div class="passage-source" id="passage-source"></div>
-      <div id="passage-body"></div>
+      <div class="discovery"><select id="compare-version" aria-label="Compare with"></select><select id="compare-mode" aria-label="Reading layout" hidden><option value="both">Both versions</option><option value="primary">Primary only</option><option value="secondary">Comparison only</option></select></div>
+<div id="compare-status" role="status"></div>
+<div id="passage-body"></div>
       <div class="plan-bar" id="plan-bar" hidden>
         <div class="plan-bar-label" id="plan-bar-label"></div>
         <div class="plan-bar-buttons">
@@ -377,26 +404,29 @@
     <button type="button" class="download-btn primary" id="pj-save">Save</button>
   </div>
 </dialog>
-<script src="data-daily.js?v=99edd1f9"></script>
-<script src="data-52week.js?v=99edd1f9"></script>
-<script src="data-nt90.js?v=99edd1f9"></script>
-<script src="data-ot60.js?v=99edd1f9"></script>
-<script src="data-bible90.js?v=99edd1f9"></script>
-<script src="data-wordcounts.js?v=99edd1f9"></script>
-<script src="sync.js?v=99edd1f9"></script>
-<script src="data-prayers.js?v=99edd1f9"></script>
-<script src="schedule.js?v=99edd1f9"></script>
-<script src="prayer.js?v=99edd1f9"></script>
-<script src="study.js?v=99edd1f9"></script>
-<script src="backup.js?v=99edd1f9"></script>
-<script src="reader.js?v=99edd1f9"></script>
-<script src="stats.js?v=99edd1f9"></script>
-<script src="offline.js?v=99edd1f9"></script>
-<script src="audio.js?v=99edd1f9"></script>
-<script src="app.js?v=99edd1f9"></script>
+<script src="data-daily.js?v=b4fbe5bf"></script>
+<script src="data-52week.js?v=b4fbe5bf"></script>
+<script src="data-nt90.js?v=b4fbe5bf"></script>
+<script src="data-ot60.js?v=b4fbe5bf"></script>
+<script src="data-bible90.js?v=b4fbe5bf"></script>
+<script src="data-wordcounts.js?v=b4fbe5bf"></script>
+<script src="sync.js?v=b4fbe5bf"></script>
+<script src="data-prayers.js?v=b4fbe5bf"></script>
+<script src="schedule.js?v=b4fbe5bf"></script>
+<dialog id="privacy-cover" aria-labelledby="cover-label"><h2 id="cover-label">Screen covered</h2><button type="button" class="download-btn primary" id="access-reveal">Show my reading</button></dialog>
+<script src="comfort.js?v=b4fbe5bf"></script>
+<script src="prayer.js?v=b4fbe5bf"></script>
+<script src="study.js?v=b4fbe5bf"></script>
+<script src="backup.js?v=b4fbe5bf"></script>
+<script src="reader.js?v=b4fbe5bf"></script>
+<script src="stats.js?v=b4fbe5bf"></script>
+<script src="offline.js?v=b4fbe5bf"></script>
+<script src="audio.js?v=b4fbe5bf"></script>
+<script src="discovery.js?v=b4fbe5bf"></script>
+<script src="app.js?v=b4fbe5bf"></script>
 
-<script src="extras.js?v=99edd1f9"></script>
-<script src="notes.js?v=99edd1f9"></script>
+<script src="extras.js?v=b4fbe5bf"></script>
+<script src="notes.js?v=b4fbe5bf"></script>
 
 </body>
 </html>

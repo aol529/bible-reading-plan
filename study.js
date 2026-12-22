@@ -73,10 +73,10 @@ const BrpStudy = (() => {
     }
 
     // id: an existing entry, or null for a new one seeded with draft.
-    function open(id, draft) {
+    function open(id, draft, recover) {
       const found = id && parse(BrpSync.value('study:' + id), ctx.chapters);
       const e = found || Object.assign({d: ctx.today(), u: ctx.today(), s: '', o: '', a: '', p: ''}, draft);
-      editing = {id: found ? id : newId(ctx.today()), e, isNew: !found};
+      editing = {id: found ? id : (recover?.id || newId(ctx.today())), e, isNew: !found};
       armed = false;
       const dlg = $('study-dialog');
       $('sj-label').value = e.label || '';
@@ -85,6 +85,8 @@ const BrpStudy = (() => {
       $('sj-delete').hidden = !found; $('sj-delete').textContent = 'Delete';
       $('sj-open').hidden = !e.ref;
       $('sj-status').textContent = '';
+      leaving=false;
+      Comfort.attach('sj',dlg,editing,fields,recover,dirty);
       dlg.showModal();
       (e.label ? $('sj-o') : $('sj-label')).focus();
     }
@@ -95,6 +97,7 @@ const BrpStudy = (() => {
       const value = encode(e);
       if (!parse(value, ctx.chapters)) { $('sj-status').textContent = 'Couldn\u2019t save this entry.'; return; }
       BrpSync.put('study:' + editing.id, value);
+      if(BrpSync.saved()) Comfort.drop('sj',editing.id);
       $('study-dialog').close(); draw();
     }
     $('sj-save').onclick = save;
@@ -110,13 +113,16 @@ const BrpStudy = (() => {
         return;
       }
       leaving = false;
+      Comfort.drop('sj',editing.id);
       if (!ev) $('study-dialog').close();
     }
+    Comfort.register('sj',r=>open(r.id,r.base||{},r));
     $('sj-cancel').onclick = () => leave(null);
     $('study-dialog').addEventListener('cancel', leave);
     $('sj-delete').onclick = () => {
       if (!armed) { armed = true; $('sj-delete').textContent = 'Tap again to delete'; return; }
-      BrpSync.put('study:' + editing.id, null); $('study-dialog').close(); draw();
+      BrpSync.put('study:' + editing.id, null);
+      if(BrpSync.saved()) Comfort.drop('sj',editing.id); $('study-dialog').close(); draw();
     };
     $('sj-open').onclick = () => {
       const [book, ch, v] = editing.e.ref.split('|');

@@ -18,6 +18,7 @@ function browser(){
 }
 const src=browser();
 src.sync.putAll([['tick:nt90:1','2024-02-29'],['start:nt90','2024-02-20'],['note:John|3|16','Faith'],['hl:John|3|16','yellow'],['private:irrelevant','SECRET']]);
+src.sync.put('rt:2024-02-29|phone-1',450);
 src.el('export').onclick();
 const file=src.api.file;
 assert.equal(file.prayers.length,2);
@@ -75,3 +76,13 @@ days.value='0';days.selectedIndex=0;days.onchange();
 assert(!dst.data.has('brp-auto-v2'));
 if(process.argv[2]) fs.writeFileSync(process.argv[2],JSON.stringify({...file,prayers:file.prayers.slice(-1)},null,2));
 console.log('PASS: export, private field exclusion, cancel, restore, duplicate prevention, validation, preferences and local copy');
+assert.equal(dst.sync.value('rt:2024-02-29|phone-1'),450);
+dst.sync.put('rt:2024-02-29|phone-1',500);
+await dst.preview(file);
+dst.el('confirm').onclick();
+assert.equal(dst.sync.value('rt:2024-02-29|phone-1'),500);
+for(const readingTime of [{'2023-02-29|phone':1},{'2024-02-29|phone':86401},{'2024-02-29|':123}]){
+ await dst.preview({...file,readingTime});
+ assert(!dst.el('dialog').open);
+}
+console.log('PASS: reading time round trip, daily maximum and invalid data');

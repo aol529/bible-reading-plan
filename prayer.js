@@ -100,11 +100,11 @@ const BrpPrayer = (() => {
     const fields = ['pj-t', 'pj-c', 'pj-r', 'pj-n', 'pj-rem', 'pj-done', 'pj-ad', 'pj-tm'];
     const read = () => fields.map(f => $(f).type === 'checkbox' ? $(f).checked : $(f).value).join('\u0000');
     let initial = '';
-    function open_(id) {
+    function open_(id,recover) {
       const found = id && parse(BrpSync.value('pr:' + id));
       const today = ctx.today();
       const e = found || {d: today, u: today, t: '', c: 'family'};
-      editing = {id: found ? id : today.replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 8), e};
+      editing = {id: found ? id : recover?.id || today.replace(/-/g, '') + '-' + Math.random().toString(36).slice(2, 8), e};
       armed = false; leaving = false;
       $('pj-t').value = e.t; $('pj-c').value = e.c; $('pj-r').value = e.r || ''; $('pj-n').value = e.n || '';
       $('pj-rem').checked = !!e.rem; $('pj-done').checked = !!e.ad; $('pj-ad').value = e.ad || today; $('pj-ad').max = today; $('pj-tm').value = e.tm || '';
@@ -113,6 +113,7 @@ const BrpPrayer = (() => {
       $('pj-delete').hidden = !found; $('pj-delete').textContent = 'Delete';
       $('pj-status').textContent = '';
       initial = read();
+      Comfort.attach('pj',$('prayer-dialog'),editing,fields,recover,()=>read()!==initial);
       $('prayer-dialog').showModal();
       (found ? $('pj-n') : $('pj-t')).focus();
     }
@@ -126,6 +127,7 @@ const BrpPrayer = (() => {
       const value = encode(e);
       if (!parse(value)) { $('pj-status').textContent = 'Couldn\u2019t save this request.'; return; }
       BrpSync.put('pr:' + editing.id, value);
+      if(BrpSync.saved()) Comfort.drop('pj',editing.id);
       if (e.ad && !editing.e.ad) tab = 'answered';
       $('prayer-dialog').close(); draw();
     };
@@ -136,13 +138,16 @@ const BrpPrayer = (() => {
         setTimeout(() => { leaving = false; }, 4000);
         return;
       }
+      Comfort.drop('pj',editing.id);
       if (!ev) $('prayer-dialog').close();
     }
+    Comfort.register('pj',r=>open_(r.id,r));
     $('pj-cancel').onclick = () => leave(null);
     $('prayer-dialog').addEventListener('cancel', leave);
     $('pj-delete').onclick = () => {
       if (!armed) { armed = true; $('pj-delete').textContent = 'Tap again to delete'; return; }
-      BrpSync.put('pr:' + editing.id, null); $('prayer-dialog').close(); draw();
+      BrpSync.put('pr:' + editing.id, null);
+      if(BrpSync.saved()) Comfort.drop('pj',editing.id); $('prayer-dialog').close(); draw();
     };
     BrpSync.onRemote(draw);
     draw();
