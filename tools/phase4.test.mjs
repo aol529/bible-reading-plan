@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import {simulate} from './browser-fixture.mjs';
+const date=new Date(2026,11,22,8);
+const initial={
+ 'brp-progress-v1':JSON.stringify({'nt90:1':'2026-12-21','ot60:1':'2026-12-21','nt90:2':1,'nt90:3':'2026-12-20'}),
+ 'brp-start-v1':JSON.stringify({daily:'2026-12-19'}),
+ 'brp-display-name':'Alex'
+};
+const fetch=async()=>({json:async()=>({verses:Array.from({length:40},(_,i)=>({verse:i+1,text:'Example verse '+(i+1)}))})});
+const {byId:e,storage,select,tabs,history}=simulate({date,initial,fetch});
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(e['dash-hello'].textContent,'Good morning, Alex');
+assert.equal(e['dash-count'].textContent,'1 of 7 days');
+assert.equal(e['dash-d0'].dataset.state,'read');
+assert.equal(e['dash-d1'].dataset.state,'today');
+assert.match(e['dash-catch'].textContent,/December 19/);
+assert.match(e['dash-quote'].textContent,/Example verse/);
+assert.ok(e['dash-prayer'].textContent.length>10);
+assert(!storage.has('brp-last-reading'));
+e['today-card'].click();
+assert.equal(JSON.parse(storage.get('brp-last-reading')).key,'daily:December:22');
+e['plan-bar-done'].click();
+history.back();
+assert.equal(e['dash-count'].textContent,'2 of 7 days');
+tabs[2].click();
+select('.plan-switch-btn')[2].click();
+assert.equal(JSON.parse(storage.get('brp-last-reading')).plan,'daily');
+tabs[0].click();
+e['dash-resume'].click();
+assert.equal(storage.get('brp-plan'),'daily');
+history.back();
+e['dash-verse'].click();
+history.back();
+const saved=JSON.parse(storage.get('brp-last-reading'));
+assert(saved.verse>0);
+const reopened=simulate({date,initial:Object.fromEntries(storage)});
+assert.equal(reopened.byId['dash-place'].textContent,saved.book+' '+saved.chapter+':'+saved.verse);
+reopened.byId['dash-resume'].click();
+assert.equal(reopened.byId['reading-view'].hidden,false);
+const leap=simulate({date:new Date(2028,1,29,19),initial:{'brp-last-reading':'broken'}});
+assert.equal(leap.byId['dash-hello'].textContent,'Good evening');
+assert(leap.byId['dash-resume'].hidden);
+assert(!leap.byId['today-card'].hidden);
+const sunday=simulate({date:new Date(2027,0,3,15),initial:{'brp-progress-v1':JSON.stringify({'nt90:1':'2026-12-28','nt90:2':'2027-01-03'})}});
+assert.equal(sunday.byId['dash-count'].textContent,'2 of 7 days');
+assert.equal(sunday.byId['dash-d6'].dataset.state,'read');
+console.log('PASS: greeting, week boundaries, catch-up, scripture, prayer, leap day, plan resume, verse resume and reload');
+const before=e['dash-ref'].textContent;
+date.setDate(23);
+tabs[0].click();
+assert.notEqual(e['dash-ref'].textContent,before);
+assert.equal(e['dash-d2'].dataset.state,'today');
+console.log('PASS: dashboard rotates at the next local date without a page reload');

@@ -22,19 +22,66 @@
   const dirty = new Set(state.dirty);
   const listeners = [];
 
+  let warning = false;
+  function storageError(){
+    if (warning) return;
+    warning = true;
+    setTimeout(() => window.alert('Browser storage unavailable. Keep this tab open and export progress before closing.'), 0);
+  }
+
+  // Read the latest snapshot before each mutation. Keep newer in-memory
+  // items if two tabs raced, including deletions. Never echo unchanged data.
+  function reconcile(){
+    try {
+      const disk = JSON.parse(localStorage.getItem(KEY));
+      if (!disk || !disk.items) return;
+      const changed = [];
+      const pending = new Set(disk.dirty);
+      let repair = false;
+      for (const [key, item] of Object.entries(state.items)){
+        const other = disk.items[key];
+        if (!other || item.t > other.t){
+          disk.items[key] = item;
+          if (dirty.has(key)) pending.add(key);
+          repair = true;
+        }
+      }
+      for (const [key, item] of Object.entries(disk.items)){
+        if (!same(item, state.items[key])) changed.push(key);
+      }
+      state = disk;
+      dirty.clear();
+      pending.forEach(key => dirty.add(key));
+      if (repair) save();
+      if (changed.length) queueMicrotask(() => listeners.forEach(f => f(changed)));
+    } catch (e){ storageError(); }
+  }
+  window.addEventListener('storage', event => {
+    if (event.key === KEY){ reconcile(); drawPanel(); }
+  });
+
   function save(){
     state.dirty = [...dirty];
-    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify(state)); warning = false; } catch (e) { storageError(); }
   }
   const same = (a, b) => JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b);
 
   // A local change. Never goes back in time for a key (a clock set back would lose it).
-  function put(k, v){
-    const cur = state.items[k];
-    if (cur && same(cur.v, v)) return;
-    state.items[k] = { v: v == null ? null : v, t: Math.max(Date.now(), cur ? cur.t + 1 : 0) };
-    dirty.add(k);
+  function put(k, v){ putAll([[k,v]]); }
+  function putAll(entries){
+    if (!entries.length) return;
+    reconcile();
+    let modified = false;
+    for (const [k,v] of entries){
+      const cur = state.items[k];
+      if (cur && same(cur.v, v)) continue;
+      state.items[k] = { v: v == null ? null : v, t: Math.max(Date.now(), cur ? cur.t + 1 : 0) };
+      dirty.add(k);
+      modified = true;
+    }
+    if (!modified) return;
     save();
+    drawPanel();
     soon();
   }
   const value = k => { const it = state.items[k]; return it && it.v != null ? it.v : null; };
@@ -58,34 +105,46 @@
   let running = null, error = null;
   // Send local changes, then fetch everything newer. Calls overlap safely.
   function run(){
+    reconcile();
     if (!state.code || !configured) return Promise.resolve(0);
     if (running) return running.then(run);
+    const code = state.code, session = state.session;
+    function active(){
+      reconcile();
+      return state.code === code && state.session === session;
+    }
     running = (async () => {
       try {
         const pending = [...dirty].map(k => ({ k, v: state.items[k].v, t: state.items[k].t }));
         for (let i = 0; i < pending.length; i += 1000){
           const batch = pending.slice(i, i + 1000);
-          await rpc('sync_push', { p_code: state.code, p_items: batch });
+          await rpc('sync_push', { p_code: code, p_items: batch });
+          if (!active()) return 0;
           batch.forEach(x => { if (state.items[x.k] && state.items[x.k].t === x.t) dirty.delete(x.k); });
           save();
         }
         const changed = [];
         for (;;){
-          const rows = await rpc('sync_pull', { p_code: state.code, p_since: state.seq });
+          const previous = state.seq;
+          const offset = changed.length;
+          const rows = await rpc('sync_pull', { p_code: code, p_since: state.seq });
+          if (!active()) return 0;
           rows.forEach(r => {
             const cur = state.items[r.k];
             if (!cur || r.t > cur.t){ state.items[r.k] = { v: r.v, t: r.t }; dirty.delete(r.k); changed.push(r.k); }
             if (r.seq > state.seq) state.seq = r.seq;
           });
           save();
-          if (rows.length < 5000) break;
+          if (changed.length > offset) listeners.forEach(f => f(changed.slice(offset)));
+          if (!rows.length) break;
+          if (state.seq <= previous) throw new Error('Invalid sync cursor');
         }
         state.lastSync = Date.now();
         error = null;
         save();
-        if (changed.length) listeners.forEach(f => f(changed));
         return changed.length;
       } catch (e){
+        if (!active()) return 0;
         error = e instanceof TypeError ? 'Couldn’t reach the sync server. Check the connection.' : e.message;
         return 0;
       } finally {
@@ -110,12 +169,14 @@
   }
   // Turns sync on; everything here is sent so it merges with what the code has.
   function link(code){
+    reconcile();
+    state.session = newCode();
     state.code = code; state.seq = 0; state.lastSync = 0;
     Object.keys(state.items).forEach(k => dirty.add(k));
     save();
     return run();
   }
-  function unlink(){ state.code = null; state.seq = 0; state.lastSync = 0; save(); drawPanel(); }
+  function unlink(){ reconcile(); state.session = newCode(); state.code = null; state.seq = 0; state.lastSync = 0; save(); drawPanel(); }
 
   // ---------------- The Sync panel (under the Progress buttons) ----------------
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -130,7 +191,7 @@
   function drawPanel(){
     const box = document.getElementById('sync-panel');
     const btn = document.getElementById('sync-toggle');
-    if (btn) btn.textContent = state.code ? 'Sync ✓' : 'Sync';
+    if (btn) btn.textContent = state.code ? (error ? 'Sync !' : dirty.size ? 'Sync (' + dirty.size + ')' : state.lastSync ? 'Sync ✓' : 'Sync') : 'Sync';
     if (!box) return;
     box.hidden = !panelOpen;
     if (!panelOpen) return;
@@ -155,7 +216,7 @@
         <div class="sync-code-label">Your sync code</div>
         <div class="sync-code">${pretty(state.code)}</div>
         <p class="sync-hint">Type it into the app (Settings → Sync → I have a code) or another browser. Keep it private: anyone with it can see and change your ticks and notes.</p>
-        <p class="sync-status${error ? ' sync-error' : ''}">${esc(status)}</p>
+        <p class="sync-status${error ? ' sync-error' : ''}">${esc(status)} · Pending changes: ${dirty.size}</p>
         <div class="sync-row">
           <button type="button" class="download-btn" id="sync-now">Sync now</button>
           <button type="button" class="download-btn" id="sync-copy">Copy code</button>
@@ -192,7 +253,13 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) run(); });
 
   window.BrpSync = {
-    put, value, under, run,
+    put, putAll, value, under, run, refresh: reconcile, saved: () => !warning,
+    completion(raw){
+      if (raw === 1 || raw === '1') return 1;
+      if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+      const date = new Date(raw + 'T00:00:00Z');
+      return Number.isFinite(+date) && date.toISOString().slice(0, 10) === raw ? raw : null;
+    },
     onRemote: f => listeners.push(f),
     // First load with sync.js: bring in ticks and starts kept before it existed.
     seed(progress, starts){

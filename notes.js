@@ -28,7 +28,15 @@
         span.appendChild(m);
       } else if (!notes[id] && mark) mark.remove();
       else if (mark) mark.title = notes[id];
-      span.onclick = () => openSheet(id, verseText(span));
+      span.setAttribute('role','button');
+      span.setAttribute('tabindex','0');
+      span.onkeydown = e => {
+        if(e.key==='Enter'||e.key===' '){e.preventDefault();span.click();}
+      };
+      span.onclick = () => {
+        if($('verse-sheet')) $('vs-save')?.click();
+        openSheet(id,verseText(span));
+      };
     });
   }
   // The verse's words without its number or note mark.
@@ -39,10 +47,20 @@
   }
 
   // ---------------- The verse sheet ----------------
-  function openSheet(id, text){
+  function openSheet(id, text, count=1){
     closeSheet();
     const ref = parse(id);
-    const hl = BrpSync.value('hl:' + id), note = BrpSync.value('note:' + id) || '';
+    const spans=[...$('passage-body').querySelectorAll('.verse[data-ref]')];
+    const start=spans.findIndex(v=>v.dataset.ref===id);
+    const chapter=spans.slice(start).filter(v=>v.dataset.ref.startsWith(ref.book+'|'+ref.chapter+'|'));
+    const selection=chapter.slice(0,count);
+    const ids=selection.map(v=>v.dataset.ref);
+    const label=ref.label+(count>1?'–'+parse(ids.at(-1)).verse:'');
+    const words=count>1?selection.map(verseText).join(' '):text;
+    const colours=ids.map(k=>BrpSync.value('hl:'+k));
+    const hl=colours.every(c=>c===colours[0])?colours[0]:null;
+    const note=BrpSync.value('note:'+id)||'';
+    const shareText=words+' ('+label+')';
     const sheet = document.createElement('div');
     sheet.id = 'verse-sheet';
     sheet.className = 'verse-sheet';
@@ -50,18 +68,24 @@
     sheet.setAttribute('aria-label', ref.label);
     sheet.innerHTML = `
       <div class="verse-sheet-head">
-        <h3>${esc(ref.label)}</h3>
+        <h3>${esc(label)}</h3>
         <button type="button" class="download-btn" id="vs-close">Close</button>
       </div>
-      <p class="verse-sheet-text">${esc(text)}</p>
+      <p class="verse-sheet-text">${esc(words)}</p>
+      <div class="vs-tools">
+        <button type="button" id="vs-shorter" ${count===1?'disabled':''}>− Verse</button>
+        <button type="button" id="vs-longer" ${count>=chapter.length?'disabled':''}>+ Verse</button>
+        <button type="button" id="vs-share" ${typeof navigator.share==='function'?'':'hidden'}>Share</button>
+      </div>
       <div class="verse-sheet-label">Highlight</div>
       <div class="swatches">
         ${COLOURS.map(c => `<button type="button" class="swatch hl-swatch-${c}${hl === c ? ' on' : ''}" data-colour="${c}" aria-label="${c}"${hl === c ? ' aria-pressed="true"' : ''}></button>`).join('')}
-        ${hl ? '<button type="button" class="download-btn" id="vs-unhl">Remove</button>' : ''}
+        ${colours.some(Boolean) ? '<button type="button" class="download-btn" id="vs-unhl">Remove</button>' : ''}
       </div>
+      <label for="vs-note">Note on ${esc(ref.label)}</label>
       <textarea id="vs-note" rows="3" placeholder="What stood out to you?">${esc(note)}</textarea>
       <div class="verse-sheet-row">
-        <button type="button" class="download-btn" id="vs-copy">Copy verse</button>
+        <button type="button" class="download-btn" id="vs-copy">Copy</button>
         ${note ? '<button type="button" class="download-btn danger" id="vs-delete">Delete note</button>' : ''}
         <button type="button" class="download-btn primary" id="vs-save">Done</button>
       </div>`;
@@ -72,19 +96,31 @@
       closeSheet();
       refresh();
     };
-    sheet.querySelectorAll('[data-colour]').forEach(b => b.onclick = () => {
-      BrpSync.put('hl:' + id, hl === b.dataset.colour ? null : b.dataset.colour);
-      // Keep any typed note while re-drawing.
-      const typed = $('vs-note').value;
-      refresh();
-      openSheet(id, text);
-      $('vs-note').value = typed;
-    });
-    const un = $('vs-unhl');
-    if (un) un.onclick = () => { BrpSync.put('hl:' + id, null); const typed = $('vs-note').value; refresh(); openSheet(id, text); $('vs-note').value = typed; };
+    function redraw(n){
+      const typed=$('vs-note').value;
+      openSheet(id,text,n);
+      $('vs-note').value=typed;
+    }
+    $('vs-shorter').onclick=()=>redraw(count-1);
+    $('vs-longer').onclick=()=>redraw(count+1);
+    function paint(value){
+      BrpSync.putAll(ids.map(key=>['hl:'+key,value]));
+      refresh();redraw(count);
+    }
+    sheet.querySelectorAll('[data-colour]').forEach(b=>b.onclick=()=>paint(hl===b.dataset.colour?null:b.dataset.colour));
+    const un=$('vs-unhl');
+    if(un)un.onclick=()=>paint(null);
+    $('vs-share').onclick=async()=>{
+      try {await navigator.share({text:shareText});} catch(e){if(e.name!=='AbortError') $('vs-share').textContent='Try copy';}
+    };
+    $('vs-close').focus({preventScroll:true});
     $('vs-close').onclick = save;
     $('vs-save').onclick = save;
-    $('vs-copy').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(text + ' (' + ref.label + ')'); $('vs-copy').textContent = 'Copied'; };
+    $('vs-copy').onclick=async e=>{
+      const button=e.currentTarget;
+      try{await navigator.clipboard.writeText(shareText);button.textContent='Copied';}
+      catch{button.textContent='Copy unavailable';}
+    };
     const del = $('vs-delete');
     if (del) del.onclick = () => { BrpSync.put('note:' + id, null); closeSheet(); refresh(); };
     sheet.addEventListener('keydown', e => { if (e.key === 'Escape'){ e.stopPropagation(); save(); } });
@@ -128,7 +164,7 @@
     const sorted = [...days].sort();
     let best = 0, run = 0, prev = null;
     sorted.forEach(d => {
-      const t = new Date(d + 'T00:00:00');
+      const t = new Date(d + 'T00:00:00Z');
       run = prev && (t - prev) / 86400000 === 1 ? run + 1 : 1;
       best = Math.max(best, run);
       prev = t;

@@ -7,36 +7,46 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;0,900;1,600&family=Lora:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet"/>
-<link rel="stylesheet" href="style.css?v=70471eff"/>
+<link rel="stylesheet" href="style.css?v=777f4ec4"/>
 <script>
   // Apply a saved Light/Dark choice before first paint, so the page
   // doesn't flash the wrong theme while app.js loads.
-  try { var t = localStorage.getItem('brp-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+  try { var t = localStorage.getItem('brp-theme'); if (['light','dark','sepia','amoled'].includes(t)) document.documentElement.dataset.theme = t; } catch (e) {}
 </script>
 </head>
 <body>
 
 <div class="topbar"></div>
 
-<div id="home-view">
 
-<button type="button" class="theme-toggle theme-toggle-home"></button>
-
-<header>
-  <div class="eyebrow">Daily Reading Plan</div>
-  <h1>A Man After God's Own Heart</h1>
-  <div class="flourish"><span>&#10022;</span></div>
-  <p>Digitized from a well-worn table, one day at a time.</p>
+<main id="home-view">
+<nav id="primary" aria-label="Main navigation">
+<button id="rail" type="button" aria-label="Collapse navigation" aria-expanded="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM9 4v16"/></svg><span>Bible Plan</span></button>
+<button type="button" data-destination="today" aria-label="Today" title="Today"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v10h-6v-7H9v7H3Z"/></svg><span>Today</span></button>
+<button type="button" data-destination="bible" aria-label="Bible" title="Bible"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg><span>Bible</span></button>
+<button type="button" data-destination="plans" aria-label="Plans" title="Plans"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v16H4z M8 3v4m8-4v4M4 10h16M8 14h3m2 3h3"/></svg><span>Plans</span></button>
+<button type="button" data-destination="journal" aria-label="Journal" title="Journal"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18H5zM3 7h4m-4 5h4m-4 5h4m3-10h6m-6 4h6"/></svg><span>Journal</span></button>
+<button type="button" data-destination="more" aria-label="More" title="More"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18M8 4v4m8 2v4m-8 2v4"/></svg><span>More</span></button>
+</nav>
+<div class="page-head"><span id="location-label">Today</span><button type="button" class="theme-toggle theme-toggle-home"></button></div>
+<div data-page="today">
+<header class="greeting">
+  <span id="dash-date"></span>
+  <h1 id="dash-hello"></h1>
+  <p>A Man After God's Own Heart</p>
 </header>
-
-<form class="verse-search" id="verse-search">
-  <input type="text" id="verse-search-input" placeholder="Jump to any verse — e.g. John 3:16, or Malachi 2" autocomplete="off"/>
+<button type="button" class="daily-block resume-link" id="dash-resume" hidden>
+  <span>Continue reading</span><strong id="dash-place"></strong>
+</button>
+</div>
+<div data-page="bible" hidden><h1>Find a passage</h1><form class="verse-search" id="verse-search">
+  <input type="text" id="verse-search-input" aria-label="Bible passage" placeholder="Jump to any verse — e.g. John 3:16, or Malachi 2" autocomplete="off"/>
   <button type="submit">Go</button>
 </form>
 <div class="verse-search-error" id="verse-search-error" hidden></div>
 
 <div class="browse-toggle-row">
-  <button type="button" id="browse-toggle-btn" class="browse-toggle-btn">Or browse by book &#9662;</button>
+  <button type="button" id="browse-toggle-btn" aria-controls="browse-panel" aria-expanded="false" class="browse-toggle-btn">Or browse by book &#9662;</button>
 </div>
 
 <div class="browse-panel" id="browse-panel" hidden>
@@ -44,34 +54,47 @@
   <div class="browse-grid" id="browse-grid"></div>
 </div>
 
-<div class="brp-streak" id="brp-streak" hidden></div>
-<button type="button" class="today-card" id="today-card" data-badge="Today" hidden>
-  <span class="date" id="today-date"></span>
-  <span class="reading" id="today-reading"></span>
-  <span class="minutes" id="today-minutes" hidden></span>
-  <span class="progress-line" id="today-progress"></span>
-  <span class="open-hint">Open reading &#8250;</span>
-</button>
-
-<div class="brp-unread" id="brp-unread" hidden>
-  <div class="brp-unread-head">
-    <span id="brp-unread-text"></span>
-    <button type="button" class="download-btn primary" id="brp-catchup" hidden>Catch up</button>
-    <button type="button" class="download-btn" id="brp-unread-toggle" aria-expanded="false" hidden>Show</button>
-  </div>
-  <ul class="brp-unread-list" id="brp-unread-list" hidden></ul>
-  <label class="brp-start">Started on <input type="date" id="brp-start"></label>
 </div>
-
-
-<div class="plan-switch" id="plan-switch">
-  <button type="button" class="plan-switch-btn active" data-plan="daily">Daily Plan</button>
-  <button type="button" class="plan-switch-btn" data-plan="52week">52-Week Plan</button>
-  <button type="button" class="plan-switch-btn" data-plan="nt90">NT in 90 Days</button>
-  <button type="button" class="plan-switch-btn" data-plan="ot60">OT in 60 Days</button>
-  <button type="button" class="plan-switch-btn" data-plan="bible90">Bible in 90 Days</button>
-</div>
-
+<div data-page="plans" hidden><h1>Reading plans</h1><p id="lib-total"></p>
+<div class="lib-tabs" role="group" aria-label="Filter plans">
+<button type="button" id="lib-all" aria-pressed="true">Library</button><button type="button" id="lib-active">Active</button><button type="button" id="lib-paused">Paused &amp; scheduled</button><button type="button" id="lib-archive">Archive</button></div>
+<div id="plan-switch" class="lib-cards"><article id="lib-daily" class="lib-card">
+ <small id="lib-daily-state"></small><h2>Daily Plan</h2>
+ <progress id="lib-daily-meter" aria-label="Daily Plan completion" max="100"></progress>
+ <p id="lib-daily-stats"></p><p id="lib-daily-pace"></p><p id="lib-daily-date"></p>
+ <div><button type="button" class="plan-switch-btn active" data-plan="daily">View</button><button type="button" id="lib-daily-edit">Start</button><button type="button" id="lib-daily-pause">Pause</button></div>
+</article><article id="lib-52week" class="lib-card">
+ <small id="lib-52week-state"></small><h2>52-Week Plan</h2>
+ <progress id="lib-52week-meter" aria-label="52-Week Plan completion" max="100"></progress>
+ <p id="lib-52week-stats"></p><p id="lib-52week-pace"></p><p id="lib-52week-date"></p>
+ <div><button type="button" class="plan-switch-btn" data-plan="52week">View</button><button type="button" id="lib-52week-edit">Start</button><button type="button" id="lib-52week-pause">Pause</button></div>
+</article><article id="lib-nt90" class="lib-card">
+ <small id="lib-nt90-state"></small><h2>NT in 90 Days</h2>
+ <progress id="lib-nt90-meter" aria-label="NT in 90 Days completion" max="100"></progress>
+ <p id="lib-nt90-stats"></p><p id="lib-nt90-pace"></p><p id="lib-nt90-date"></p>
+ <div><button type="button" class="plan-switch-btn" data-plan="nt90">View</button><button type="button" id="lib-nt90-edit">Start</button><button type="button" id="lib-nt90-pause">Pause</button></div>
+</article><article id="lib-ot60" class="lib-card">
+ <small id="lib-ot60-state"></small><h2>OT in 60 Days</h2>
+ <progress id="lib-ot60-meter" aria-label="OT in 60 Days completion" max="100"></progress>
+ <p id="lib-ot60-stats"></p><p id="lib-ot60-pace"></p><p id="lib-ot60-date"></p>
+ <div><button type="button" class="plan-switch-btn" data-plan="ot60">View</button><button type="button" id="lib-ot60-edit">Start</button><button type="button" id="lib-ot60-pause">Pause</button></div>
+</article><article id="lib-bible90" class="lib-card">
+ <small id="lib-bible90-state"></small><h2>Bible in 90 Days</h2>
+ <progress id="lib-bible90-meter" aria-label="Bible in 90 Days completion" max="100"></progress>
+ <p id="lib-bible90-stats"></p><p id="lib-bible90-pace"></p><p id="lib-bible90-date"></p>
+ <div><button type="button" class="plan-switch-btn" data-plan="bible90">View</button><button type="button" id="lib-bible90-edit">Start</button><button type="button" id="lib-bible90-pause">Pause</button></div>
+</article></div>
+<p id="lib-empty" hidden>No plans in this section yet.</p>
+<p id="lib-history" hidden></p>
+<dialog id="lib-dialog" aria-labelledby="lib-heading">
+<h2 id="lib-heading"></h2>
+<label>Start date<input id="lib-start" type="date" min="1900-01-01" max="2100-12-31" required></label>
+<label>Readings per day<select id="lib-target"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+<label>Extra readings when behind<select id="lib-extra"><option>0</option><option>1</option><option>2</option></select></label>
+<p>Each reading is one assignment. Changing the start date recalculates the schedule and ends any pause. Completed readings stay saved.</p>
+<button type="button" id="lib-cancel">Cancel</button><button type="button" id="lib-save">Save schedule</button>
+</dialog>
+<h2 id="lib-selected"></h2>
 <div class="download-row" id="download-row">
   <span class="download-label">Download <strong id="download-plan-name">Daily Plan</strong> as:</span>
   <button type="button" id="download-txt" class="download-btn">.txt</button>
@@ -79,7 +102,59 @@
   <button type="button" id="download-pdf" class="download-btn">.pdf</button>
 </div>
 
-<div class="download-row">
+</div>
+<div data-page="today plans">
+<div id="lib-others" hidden></div>
+<button type="button" id="active-plan" class="download-btn"></button>
+
+<button type="button" class="today-card" id="today-card" data-badge="Today" hidden>
+  <span class="date" id="today-date"></span>
+  <span class="reading" id="today-reading"></span>
+  <span class="minutes" id="today-minutes" hidden></span>
+  <span class="meter"><span id="dash-fill"></span></span>
+  <span class="progress-line" id="today-progress"></span>
+  <span class="open-hint">Open reading &#8250;</span>
+</button>
+
+<p id="lib-goal" hidden></p><div id="lib-queue"></div>
+<div class="brp-unread" id="brp-unread" hidden>
+  <div class="brp-unread-head">
+    <span id="brp-unread-text"></span>
+    <button type="button" class="download-btn primary" id="brp-catchup" hidden>Catch up</button>
+    <button type="button" class="download-btn" id="brp-unread-toggle" aria-expanded="false" hidden>Show</button>
+  </div>
+  <p id="dash-catch" hidden></p>
+  <ul class="brp-unread-list" id="brp-unread-list" hidden></ul>
+  <button class="download-btn" id="lib-manage" type="button" hidden>Manage schedule</button>
+  <label id="lib-old-start" class="brp-start">Started on <input type="date" id="brp-start"></label>
+</div>
+
+
+</div>
+<div data-page="plans" hidden><section class="extras" id="plan-charts"></section></div>
+<div data-page="journal" hidden><h1>Journal</h1><section class="extras" id="my-notes"></section></div>
+<div data-page="today">
+  <details class="daily-block" open>
+    <summary>This week <strong id="dash-count"></strong></summary>
+    <div class="days"><div>Mon<span id="dash-d0"></span></div><div>Tue<span id="dash-d1"></span></div><div>Wed<span id="dash-d2"></span></div><div>Thu<span id="dash-d3"></span></div><div>Fri<span id="dash-d4"></span></div><div>Sat<span id="dash-d5"></span></div><div>Sun<span id="dash-d6"></span></div></div>
+    <div class="brp-streak" id="brp-streak" hidden></div>
+    <small>Days with dated completions across all plans</small>
+  </details>
+  <button type="button" class="daily-block verse-link" id="dash-verse">
+    <span>Daily scripture</span><strong id="dash-ref"></strong>
+    <span id="dash-quote"></span>
+  </button>
+  <details class="daily-block">
+    <summary>Daily prayer <strong id="dash-title"></strong></summary>
+    <div id="dash-prayer"></div>
+  </details>
+</div>
+<div data-page="journal"><section class="extras" id="prayers"></section></div>
+<div data-page="more" hidden><h1>Settings</h1>
+<section class="appearance"><label for="dash-name">Greeting name · this device only</label>
+<input type="text" id="dash-name" maxlength="32" placeholder="Optional name" autocomplete="off"><h2>Appearance</h2>
+<div id="themes" role="group" aria-label="Reading theme"><button type="button" data-style="auto">Auto</button><button type="button" data-style="light">Light</button><button type="button" data-style="dark">Dark</button><button type="button" data-style="sepia">Sepia</button><button type="button" data-style="amoled">AMOLED</button></div></section>
+<h2 class="storage-title">Progress &amp; sync</h2><div class="download-row">
   <span class="download-label">Progress:</span>
   <button type="button" id="progress-export" class="download-btn" title="Save your ticks for every plan to a file">Export</button>
   <button type="button" id="progress-import" class="download-btn" title="Load ticks from an exported file (adds to what's here)">Import</button>
@@ -87,15 +162,28 @@
 <button type="button" id="sync-toggle" class="download-btn">Sync</button>
   <input type="file" id="progress-import-file" accept=".json,application/json" hidden/>
 </div>
+<details class="backup-box">
+  <summary>Full backup &amp; restore</summary>
+  <p>Readings, notes, highlights, personal prayers and reading preferences. Files are unencrypted. Keep them private.</p>
+  <button type="button" class="download-btn primary" id="backup-export">Save full backup</button>
+  <button type="button" class="download-btn" id="backup-open">Restore file</button>
+  <input type="file" hidden id="backup-file" accept=".json,application/json">
+  <p><label>Local copy on return <select id="backup-days"><option value="0">Off</option><option value="1">Daily</option><option value="7">Weekly</option></select></label></p>
+  <small>One copy in this browser. Turning it off deletes the copy. Save a file before clearing browser data.</small>
+  <p><button type="button" class="download-btn" hidden id="backup-local">Preview copy</button></p>
+  <div id="backup-status" role="status"></div>
+</details>
+<dialog id="backup-dialog" aria-labelledby="backup-title">
+  <h2 id="backup-title">Review restore</h2>
+  <p id="backup-summary"></p>
+  <label><input id="backup-prefs" type="checkbox"> Apply preferences <span id="backup-settings"></span></label>
+  <p><button type="button" class="download-btn" id="backup-cancel">Cancel</button>
+  <button type="button" class="download-btn primary" id="backup-confirm">Restore</button></p>
+</dialog>
 <div class="progress-status" id="progress-status" hidden></div>
 <div class="sync-panel" id="sync-panel" hidden></div>
-<section class="extras" id="my-notes"></section>
-
-<section class="extras" id="plan-charts"></section>
-<section class="extras" id="prayers"></section>
-
 </div>
-
+</main>
 <div id="reading-view" hidden>
 
 <div class="back-bar">
@@ -109,6 +197,24 @@
   </div>
 </div>
 
+<div class="reader-tools" role="group" aria-label="Reader controls">
+  <button type="button" id="reader-prev" aria-label="Previous reading or chapter">‹</button>
+  <select id="reader-jump" aria-label="Jump to chapter" hidden></select>
+  <button type="button" id="reader-next" aria-label="Next reading or chapter">›</button>
+  <button type="button" id="reader-aa" aria-label="Reading preferences" aria-haspopup="dialog">Aa</button>
+  <button type="button" id="reader-focus" aria-pressed="false">Focus</button>
+</div>
+<dialog id="reader-settings" aria-labelledby="reader-heading">
+  <h2 id="reader-heading">Reading preferences</h2>
+  <label>Typeface <select id="reader-font"><option value="lora">Lora</option><option value="serif">Classic serif</option><option value="sans">Sans serif</option></select></label>
+  <label>Text size <output id="size-out"></output><input id="reader-size" type="range" min="14" max="32"></label>
+  <label>Line spacing <output id="spacing-out"></output><input id="reader-spacing" type="range" min="130" max="220" step="5"></label>
+  <label>Side margins <output id="margin-out"></output><input id="reader-margin" type="range" min="8" max="40"></label>
+  <label><input id="reader-numbers" type="checkbox"> Show verse numbers</label>
+  <p class="reader-sample">A quiet moment to read.</p>
+  <div><button type="button" id="reader-reset">Reset</button><button type="button" id="reader-done">Done</button></div>
+</dialog>
+<div class="reader-voice"><button type="button" class="listen-btn" id="passage-listen-btn" hidden>Listen</button><button type="button" id="reader-stop" hidden>Stop</button></div>
 <nav class="months" id="month-nav"></nav>
 
 <div class="week-nav" id="week-nav" hidden>
@@ -156,7 +262,7 @@
     <div class="passage-content" id="passage-content" hidden>
       <div class="passage-title-row">
         <h2 id="passage-title"></h2>
-        <button type="button" class="listen-btn" id="passage-listen-btn" hidden>&#128266; Listen</button>
+
       </div>
       <div class="passage-source" id="passage-source"></div>
       <div id="passage-body"></div>
@@ -194,17 +300,21 @@
 
 </div>
 
-<script src="data-daily.js?v=70471eff"></script>
-<script src="data-52week.js?v=70471eff"></script>
-<script src="data-nt90.js?v=70471eff"></script>
-<script src="data-ot60.js?v=70471eff"></script>
-<script src="data-bible90.js?v=70471eff"></script>
-<script src="data-wordcounts.js?v=70471eff"></script>
-<script src="sync.js?v=70471eff"></script>
-<script src="app.js?v=70471eff"></script>
-<script src="data-prayers.js?v=70471eff"></script>
-<script src="extras.js?v=70471eff"></script>
-<script src="notes.js?v=70471eff"></script>
+<script src="data-daily.js?v=777f4ec4"></script>
+<script src="data-52week.js?v=777f4ec4"></script>
+<script src="data-nt90.js?v=777f4ec4"></script>
+<script src="data-ot60.js?v=777f4ec4"></script>
+<script src="data-bible90.js?v=777f4ec4"></script>
+<script src="data-wordcounts.js?v=777f4ec4"></script>
+<script src="sync.js?v=777f4ec4"></script>
+<script src="data-prayers.js?v=777f4ec4"></script>
+<script src="schedule.js?v=777f4ec4"></script>
+<script src="backup.js?v=777f4ec4"></script>
+<script src="reader.js?v=777f4ec4"></script>
+<script src="app.js?v=777f4ec4"></script>
+
+<script src="extras.js?v=777f4ec4"></script>
+<script src="notes.js?v=777f4ec4"></script>
 
 </body>
 </html>

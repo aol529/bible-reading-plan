@@ -28,9 +28,9 @@
   const caption = document.getElementById('table-caption');
   const body = document.getElementById('plan-body');
 
-  const now = new Date();
-  const todayMonth = MONTHS[now.getMonth()];
-  const todayDate = now.getDate();
+  let now = new Date();
+  let todayMonth = MONTHS[now.getMonth()];
+  let todayDate = now.getDate();
 
   const FLAG_NOTES = {
     '8|January': 'Source printed "28-" with no end number — read as 28-29.',
@@ -49,14 +49,15 @@
     { code:'ylt',   label:'YLT',   name:"Young's Literal Translation" },
     { code:'darby', label:'DARBY', name:'Darby Translation' }
   ];
-  let currentTranslation = TRANSLATIONS[0];
+  function saved(key){ try { return localStorage.getItem(key); } catch { return null; } }
+  let currentTranslation = TRANSLATIONS.find(t=>t.code===saved('brp-version')) || TRANSLATIONS[0];
 
   // 52-Week plan: which week number and category (Sun=Epistles..Sat=Gospels)
   // today falls on. Week = ceil(day-of-year / 7), capped at 52 so the last
   // few days of the year land in week 52 rather than overflowing.
-  const dayOfYear = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000);
-  const currentWeekNum = Math.min(52, Math.floor((dayOfYear - 1) / 7) + 1);
-  const currentCategory = PLAN_52WEEK_DAY_TO_CATEGORY[now.getDay()];
+  const dayOfYear = (Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()) - Date.UTC(now.getFullYear(),0,0))/86400000;
+  let currentWeekNum = Math.min(52, Math.floor((dayOfYear - 1) / 7) + 1);
+  let currentCategory = PLAN_52WEEK_DAY_TO_CATEGORY[now.getDay()];
   let selectedWeek = currentWeekNum;
 
   // Combined-book days (e.g. "Obadiah & Jonah") aren't a single valid
@@ -322,6 +323,7 @@
 
   function updateListenBtn(){
     if (!speechSupported) return;
+    reader.speech(speechState !== 'idle');
     passageListenBtn.classList.toggle('playing', speechState !== 'idle');
     passageListenBtn.innerHTML = speechState === 'idle' ? '&#128266; Listen'
       : speechState === 'playing' ? '&#10073;&#10073; Pause'
@@ -423,6 +425,10 @@
   async function loadPassage(book, chapters, linkEl, highlight, ref){
     const seq = ++loadSeq;
     currentPassage = { book, chapters, linkEl, highlight, ref: ref || null };
+    if(document.getElementById('verse-sheet')) document.getElementById('vs-save')?.click();
+    reader.start(currentPassage,resumeNext);
+    resumeNext=false;
+    rememberPassage(currentPassage);
     updatePlanBar();
     if (activeLink) activeLink.classList.remove('active');
     if (linkEl) linkEl.classList.add('active');
@@ -430,6 +436,7 @@
 
     stopSpeech();
     speechText = '';
+    showListen();
     showPanelState('loading');
     const targets = chapterTargets(book, chapters);
     const title = formatReading(book, chapters);
@@ -496,7 +503,9 @@
       if (window.BrpNotes) BrpNotes.decorate(passageBody);
 
       const hit = document.getElementById('search-hit');
-      if (hit) hit.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      const restored=reader.loaded();
+      if (restored) scrollPassageIntoViewIfNeeded();
+      else if (hit) hit.scrollIntoView({ block: 'center', behavior: 'smooth' });
       else scrollPassageIntoViewIfNeeded();
     } catch (e) {
       if (seq !== loadSeq) return;
@@ -729,6 +738,123 @@
   document.getElementById('day-next').onclick = () => renderDayPlan(activeDayPlanKey, selectedDay + 1);
   document.getElementById('day-start').onclick = () => renderDayPlan(activeDayPlanKey, 1);
 
+  // The selected plan and its running schedule are independent.
+  const scheduleOf = plan=>starts[plan] && PlanSchedule.parse(BrpSync.value('schedule:'+plan));
+  const orderCache = new Map();
+  function orderedKeys(plan,start){
+    const units=getUnits(plan);
+    if(!start || plan in DAY_PLANS)return units.map(u=>u.key);
+    const token=plan+start;
+    if(orderCache.has(token))return orderCache.get(token);
+    const keys=new Set(), d=parseDate(start);
+    for(let n=0;n<380 && keys.size<units.length;n++,d.setDate(d.getDate()+1)){
+      const key=plan==='daily' && d.getMonth()===1 && d.getDate()===29?'daily:February:28':keyForDate(plan,d);
+      if(Object.hasOwn(units.byKey,key))keys.add(key);
+    }
+    for(const u of units)keys.add(u.key);
+    const result=[...keys];orderCache.set(token,result);return result;
+  }
+  function report(plan){
+    const start=starts[plan], s=scheduleOf(plan)||PlanSchedule.initial(start||isoDate());
+    return {...PlanSchedule.summary(s,start,isoDate(),orderedKeys(plan,start),progress),s};
+  }
+  const lib=id=>document.getElementById('lib-'+id);
+  let filter='all', editing=null;
+  function renderLibrary(){
+    const archived=BrpSync.under('finish:');
+    let shown=0, active=0;
+    const others=[];
+    for(const plan of ALL_PLANS){
+      const r=report(plan), total=getUnits(plan).length, done=total-r.remaining;
+      const percent=Math.floor(100*done/total);
+      if(r.status==='Active'){active++; if(plan!==activePlan)others.push(plan);}
+      const visible=filter==='all'?r.status!=='Completed':filter==='archive'?r.status==='Completed':filter==='active'?r.status==='Active':['Paused','Scheduled'].includes(r.status);
+      lib(plan).hidden=!visible;
+      if(visible) shown++;
+      lib(plan+'-state').textContent=(plan===activePlan?'Selected · ':'')+r.status;
+      lib(plan+'-meter').value=percent;
+      lib(plan+'-stats').textContent=done+' / '+total+' read · '+percent+'% · '+r.remaining+' left';
+      const missed=r.status==='Paused'?r.missed.length:unreadUnits(plan).length;
+      lib(plan+'-pace').textContent=r.status==='Completed'?'All assignments read':r.s.target+'/day · '+missed+' behind'+(r.s.extra?' · +'+r.s.extra+' catch-up/day':'');
+      lib(plan+'-date').textContent=(starts[plan]?'Start '+starts[plan]:'Choose a start date')+(r.finish?' · Est. finish '+r.finish:'');
+      const pause=lib(plan+'-pause');
+      pause.hidden=!['Active','Paused'].includes(r.status);
+      pause.textContent=r.s.paused?'Resume':'Pause';
+      lib(plan+'-edit').hidden=r.status==='Completed';
+      lib(plan+'-edit').setAttribute('aria-label','Schedule '+PLAN_NAMES[plan]);
+      pause.setAttribute('aria-label',pause.textContent+' '+PLAN_NAMES[plan]);
+      lib(plan+'-edit').textContent=starts[plan]?'Schedule':'Start';
+    }
+    const history=Object.keys(archived).filter(k=>ALL_PLANS.includes(k.split('|')[0]) && PlanSchedule.validDate(k.split('|')[1])).sort((a,b)=>b.split('|')[1].localeCompare(a.split('|')[1]));
+    lib('history').hidden=filter!=='archive'||!history.length;
+    lib('history').textContent=history.map(k=>{const [plan,day]=k.split('|');return PLAN_NAMES[plan]+' · completed · '+day;}).join('\n');
+    lib('empty').hidden=shown>0 || (filter==='archive' && history.length>0);
+    lib('total').textContent=active+' active · Choose a plan for Today';
+    lib('others').hidden=!others.length;
+    lib('others').innerHTML='';
+    for(const plan of others){
+      const b=document.createElement('button');b.type='button';b.className='download-btn';
+      b.textContent=PLAN_NAMES[plan]+' · '+report(plan).read+' read today';
+      b.onclick=()=>switchPlan(plan);lib('others').appendChild(b);
+    }
+    const r=report(activePlan);
+    lib('selected').textContent=PLAN_NAMES[activePlan];
+    lib('queue').innerHTML='';
+    const managed=scheduleOf(activePlan);
+    const blocked=['Paused','Scheduled'].includes(r.status);
+    lib('goal').hidden=!starts[activePlan] || !r.remaining;
+    lib('goal').textContent=blocked?(r.status==='Paused'?'Paused · Resume in Plans':'Starts '+starts[activePlan]):
+      'Today · '+(r.read>r.quota?r.read+' readings':r.read+' of '+r.quota+(r.quota===1?' reading':' readings'))+(!r.queue.length?' · Goal met':'');
+    if(managed && !blocked && r.queue.length>1){
+      for(const key of r.queue){
+        const units=getUnits(activePlan), u=units[units.byKey[key]];
+        const b=document.createElement('button');b.type='button';b.className='download-btn';
+        b.textContent=u.label;b.onclick=()=>openFromHome(activePlan,u);lib('queue').appendChild(b);
+      }
+    }
+    return r;
+  }
+  function changeSchedule(plan,start,s){
+    BrpSync.putAll([['start:'+plan,start],['schedule:'+plan,PlanSchedule.encode(s)]]);
+    loadFromSync();forgetUnread();refreshProgressUI();
+  }
+  function setupLibrary(){
+    for(const f of ['all','active','paused','archive']){
+      lib(f).onclick=()=>{
+        filter=f;
+        for(const id of ['all','active','paused','archive'])lib(id).setAttribute('aria-pressed',String(filter===id));
+        renderLibrary();
+      };
+    }
+    for(const plan of ALL_PLANS){
+      lib(plan+'-pause').onclick=()=>{
+        const r=report(plan);
+        changeSchedule(plan,starts[plan],PlanSchedule.edit(r.s,isoDate(),getUnits(plan).length,{paused:!r.s.paused}));
+      };
+      lib(plan+'-edit').onclick=()=>{
+        editing=plan;
+        const r=report(plan);
+        lib('heading').textContent=PLAN_NAMES[plan];
+        lib('start').value=starts[plan]||isoDate();
+        lib('target').value=String(r.s.target);lib('extra').value=String(r.s.extra);
+        lib('dialog').showModal();
+      };
+    }
+    lib('manage').onclick=()=>{navigate('plans');lib(activePlan+'-edit').click();};
+    lib('cancel').onclick=()=>lib('dialog').close();
+    lib('save').onclick=()=>{
+      const plan=editing,start=lib('start').value;
+      if(!PlanSchedule.validDate(start)||start<'1900-01-01'||start>'2100-12-31'){lib('start').reportValidity();return;}
+      const changes={target:Number(lib('target').value),extra:Number(lib('extra').value)};
+      const s=start!==starts[plan]?{...PlanSchedule.initial(start),...changes}:
+        PlanSchedule.edit(report(plan).s,isoDate(),getUnits(plan).length,changes);
+      if(!PlanSchedule.parse(PlanSchedule.encode(s)))return;
+      lib('dialog').close();
+      changeSchedule(plan,start,s);
+      switchPlan(plan);
+    };
+  }
+
   // ---------------- Plan switcher ----------------
   const dailyCol = document.getElementById('daily-col');
   const weekCol = document.getElementById('week-col');
@@ -742,6 +868,9 @@
 
   function switchPlan(plan){
     activePlan = plan;
+    document.getElementById('active-plan').textContent = PLAN_NAMES[plan] + '  ›';
+    document.querySelectorAll('.plan-switch-btn').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.plan === plan)));
+    try { localStorage.setItem('brp-plan',plan); } catch {}
     document.querySelectorAll('.plan-switch-btn').forEach(b => b.classList.toggle('active', b.dataset.plan === plan));
     document.getElementById('download-plan-name').textContent = PLAN_NAMES[plan];
 
@@ -815,7 +944,7 @@
   function todayKey(plan){
     return plan === '52week'
       ? '52week:' + currentWeekNum + ':' + currentCategory
-      : 'daily:' + todayMonth + ':' + todayDate;
+      : 'daily:' + todayMonth + ':' + (now.getMonth()===1 && todayDate===29 ? 28 : todayDate);
   }
 
   const PROGRESS_STORAGE_KEY = 'brp-progress-v1';
@@ -837,7 +966,7 @@
   function recordChanges(prefix, now, before){
     if (!window.BrpSync) return;
     const keys = new Set([...Object.keys(now), ...Object.keys(before)]);
-    keys.forEach(k => { if (now[k] !== before[k]) BrpSync.put(prefix + k, now[k] == null ? null : now[k]); });
+    BrpSync.putAll([...keys].filter(k => now[k] !== before[k]).map(k => [prefix + k, now[k] ?? null]));
     Object.keys(before).forEach(k => delete before[k]);
     Object.assign(before, now);
   }
@@ -934,7 +1063,10 @@
     if (unreadCache[plan]) return unreadCache[plan];
     const units = getUnits(plan), start = starts[plan];
     const due = [];
-    if (start){
+    if (scheduleOf(plan)){
+      const r=report(plan);
+      if(r.status==='Active')for(const key of r.missed)due.push(units[units.byKey[key]]);
+    } else if (start){
       const from = parseDate(start), today = midnight(now);
       if (plan in DAY_PLANS){
         const dayNum = Math.round((today - from) / DAY_MS) + 1;
@@ -972,6 +1104,8 @@
   function updateUnread(){
     const plan = activePlan, list = unreadUnits(plan), n = list.length, s = n === 1 ? '' : 's';
     unreadEl.hidden = false;
+    lib('old-start').hidden=!!scheduleOf(plan);
+    lib('manage').hidden=!scheduleOf(plan)||isPlanComplete(plan);
     startInput.value = starts[plan] || '';
     startInput.max = isoDate();
     unreadText.className = n ? 'behind' : '';
@@ -979,6 +1113,12 @@
       : !n ? '\u2713 All caught up'
       : plan in DAY_PLANS ? n + ' day' + s + ' behind'
       : n + ' unread ' + (plan === '52week' ? 'reading' : 'day') + s;
+    const hint=dash('catch');
+    hint.hidden=!n;
+    if(n){
+      const first=list[0], times=first.segs.map(x=>estimateMinutes(x.b,x.c));
+      hint.textContent='Start with '+first.label+' · '+first.segs.map(x=>formatReading(x.b,x.c)).join(', ')+(times.every(Boolean)?' · ~'+times.reduce((a,b)=>a+b,0)+' min':'');
+    }
     catchUpBtn.hidden = unreadToggle.hidden = !n;
     unreadList.hidden = !(n && unreadOpen);
     unreadToggle.textContent = unreadOpen ? 'Hide' : 'Show';
@@ -1004,6 +1144,7 @@
   startInput.onchange = () => {
     if (startInput.value && startInput.value <= isoDate()) starts[activePlan] = startInput.value;
     else delete starts[activePlan];
+    BrpSync.put("schedule:"+activePlan,null);
     saveStarts();
     forgetUnread();
     refreshProgressUI();
@@ -1072,7 +1213,7 @@
       else return;
     } else {
       if (seg > 0) seg--;
-      else if (index > 0){ index--; seg = 0; }
+      else if (index > 0){ index--; seg = units[index].segs.length-1; }
       else return;
     }
     openUnit(ref.plan, index, seg);
@@ -1084,9 +1225,25 @@
   const planBarDone = document.getElementById('plan-bar-done');
   const planBarNext = document.getElementById('plan-bar-next');
 
+  function neighbour(dir){
+    if(!currentPassage || currentPassage.ref)return null;
+    const {book,chapters}=currentPassage;
+    const chapter=Number(chapters)+dir;
+    if(chapter>=1 && chapter<=BOOK_CHAPTERS[book])return {book,chapter};
+    const adjacent=BOOK_ORDER[BOOK_ORDER.indexOf(book)+dir];
+    return adjacent?{book:adjacent,chapter:dir>0?1:BOOK_CHAPTERS[adjacent]}:null;
+  }
+  function readerStep(dir){
+    if(currentPassage?.ref)return stepUnit(dir);
+    const target=neighbour(dir);
+    if(target)loadPassage(target.book,String(target.chapter),null,null);
+  }
+  let resumeNext=false;
+  const reader=ReaderUI.mount({step:readerStep,stop:stopSpeech});
   function updatePlanBar(){
     const ref = currentPassage && currentPassage.ref;
     planBar.hidden = !ref;
+    if(!ref)reader.nav(neighbour(-1),neighbour(1));
     if (!ref) return;
     const units = getUnits(ref.plan);
     const unit = units[ref.index];
@@ -1098,6 +1255,7 @@
     planBarPrev.disabled = ref.index === 0 && ref.seg === 0;
     planBarNext.disabled = ref.index === units.length - 1 && ref.seg === unit.segs.length - 1;
     planBarNext.classList.toggle('primary', done);
+    reader.nav(!planBarPrev.disabled,!planBarNext.disabled);
   }
 
   planBarPrev.onclick = () => stepUnit(-1);
@@ -1133,7 +1291,8 @@
   }
 
   document.querySelectorAll('.plan-switch-btn').forEach(btn => {
-    btn.onclick = () => switchPlan(btn.dataset.plan);
+    btn.setAttribute("aria-label","View "+PLAN_NAMES[btn.dataset.plan]);
+    btn.onclick = () => { switchPlan(btn.dataset.plan); lib("selected").scrollIntoView({block:"start"}); };
   });
 
   // ---------------- Downloads ----------------
@@ -1254,8 +1413,10 @@
     btn.innerHTML = t.label + '<span class="full-name">' + t.name + '</span>';
     btn.onclick = () => {
       currentTranslation = t;
+      try { localStorage.setItem('brp-version',t.code); } catch {}
       versionList.querySelectorAll('.version-btn').forEach(b => b.classList.toggle('active', b.dataset.code === t.code));
       if (currentPassage){
+        reader.save(); resumeNext=true;
         loadPassage(currentPassage.book, currentPassage.chapters, currentPassage.linkEl, currentPassage.highlight, currentPassage.ref);
       } else if (cardRef){
         openUnit(cardRef.plan, cardRef.index, cardRef.seg);
@@ -1277,7 +1438,11 @@
     // Day-sequence plans (NT-90/OT-60/Bible-90) have no calendar anchor, so
     // "today" isn't meaningful for them — the card shows the first day not
     // yet read instead.
-    const index = isDayPlan ? firstUnreadIndex(activePlan) : units.byKey[todayKey(activePlan)];
+    const r=renderLibrary();
+    const blocked=['Scheduled','Paused'].includes(r.status);
+    const nextKey=r.queue[0] || orderedKeys(activePlan,starts[activePlan]).find(k=>!isDone(k));
+    const index = scheduleOf(activePlan) && nextKey ? units.byKey[nextKey]
+      : isDayPlan ? firstUnreadIndex(activePlan) : units.byKey[todayKey(activePlan)];
     const unit = units[index];
     if (!unit){ card.hidden = true; cardRef = null; return; }
     cardRef = { plan: activePlan, index, seg: 0 };
@@ -1300,7 +1465,10 @@
     const minutesEl = document.getElementById('today-minutes');
     minutesEl.textContent = details.join(' · ');
     minutesEl.hidden = !details.length;
-    document.getElementById('today-progress').textContent = doneCount(activePlan) + ' of ' + units.length + ' read';
+    const count = doneCount(activePlan), percent = Math.floor(100*count/units.length);
+    dash('fill').style.width=percent+'%';
+    document.getElementById('today-progress').textContent = count + ' of ' + units.length + ' read · '+percent+'%';
+    weekly();
 
     // Every reading ticked off: the card celebrates instead of showing a
     // reading (it still opens the reading view when tapped).
@@ -1312,6 +1480,11 @@
       document.getElementById('today-reading').textContent = '\uD83C\uDF89 Well done';
       minutesEl.hidden = true;
     }
+    if(scheduleOf(activePlan) && !complete){
+      card.dataset.badge=blocked?r.status:r.queue.length?'Up next':'Goal met';
+      dateEl.textContent=unit.label+' · '+PLAN_NAMES[activePlan];
+    }
+    if(blocked){card.hidden=true;unreadEl.hidden=true;}
     const resetBtnEl = document.getElementById('progress-reset');
     if (!resetBtnEl.classList.contains('confirm')) resetBtnEl.textContent = 'Reset ' + PLAN_NAMES[activePlan];
   }
@@ -1346,16 +1519,20 @@
     if (!file) return;
     try {
       const data = JSON.parse(await file.text());
+      if (data?.version === 2){ showProgressStatus("Choose Full backup → Restore file to preview this backup."); return; }
       const incoming = (data && typeof data.progress === 'object') ? data.progress : data;
       const valid = Object.keys(incoming || {}).filter(key =>
-        incoming[key] && ALL_PLANS.some(plan => getUnits(plan).byKey[key] !== undefined));
+        BrpSync.completion(incoming[key]) != null &&
+        ALL_PLANS.some(plan => Object.prototype.hasOwnProperty.call(getUnits(plan).byKey, key)));
       if (!valid.length){ showProgressStatus('No readings found in that file.'); return; }
       const added = valid.filter(key => !isDone(key)).length;
-      // Keep the day on ticks already here (imported ones don't say when they were read).
-      valid.forEach(key => { if (!progress[key]) progress[key] = 1; });
+      valid.forEach(key => {
+        const value = BrpSync.completion(incoming[key]);
+        if (!progress[key] || progress[key] === 1) progress[key] = value;
+      });
       // Start dates come too; the earlier of the two wins.
       Object.entries((data && data.starts) || {}).forEach(([plan, day]) => {
-        if (PLAN_NAMES[plan] && /^\d{4}-\d{2}-\d{2}$/.test(day) && (!starts[plan] || day < starts[plan])) starts[plan] = day;
+        if (Object.hasOwn(PLAN_NAMES, plan) && !scheduleOf(plan) && typeof BrpSync.completion(day) === 'string' && (!starts[plan] || day < starts[plan])) starts[plan] = day;
       });
       saveStarts();
       saveProgress();
@@ -1378,6 +1555,11 @@
     clearTimeout(resetArmedTimer);
     resetBtn.classList.remove('confirm');
     const cleared = getUnits(activePlan).filter(u => isDone(u.key));
+    if (isPlanComplete(activePlan)){
+      const dates=cleared.map(u=>progress[u.key]).filter(PlanSchedule.validDate).sort();
+      BrpSync.put('finish:'+activePlan+'|'+(dates.at(-1)||isoDate()),1);
+    }
+    BrpSync.put('schedule:'+activePlan,null);
     cleared.forEach(u => { delete progress[u.key]; });
     delete starts[activePlan];
     saveStarts();
@@ -1390,13 +1572,17 @@
   // current reading, Esc goes back home. Ignored while typing in a field
   // or when a modifier key is held (so browser shortcuts still work).
   document.addEventListener('keydown', e => {
+    if (document.getElementById('reader-settings').open || document.getElementById('verse-sheet')) return;
     if (readingView.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
     const ref = currentPassage && currentPassage.ref;
-    if (e.key === 'ArrowLeft' && ref) stepUnit(-1);
-    else if (e.key === 'ArrowRight' && ref) stepUnit(1);
+    if (e.key === 'ArrowLeft') readerStep(-1);
+    else if (e.key === 'ArrowRight') readerStep(1);
     else if ((e.key === 'm' || e.key === 'M') && ref) planBarDone.click();
-    else if (e.key === 'Escape') history.back();
+    else if (e.key === 'Escape'){
+      if(reader.focused()) document.getElementById('reader-focus').click();
+      else history.back();
+    }
     else return;
     e.preventDefault();
   });
@@ -1406,11 +1592,12 @@
   // it. The choice is a per-browser convenience in localStorage (the
   // inline script in index.html applies it before first paint).
   const THEME_STORAGE_KEY = 'brp-theme';
-  const THEME_ORDER = ['auto', 'light', 'dark'];
-  const THEME_LABELS = { auto: 'Auto', light: '\u2600 Light', dark: '\u263E Dark' };
+  const THEME_ORDER = ['auto', 'light', 'dark', 'sepia', 'amoled'];
+  const THEME_LABELS = { sepia:'Sepia', amoled:'AMOLED', auto: 'Auto', light: '\u2600 Light', dark: '\u263E Dark' };
   let theme = document.documentElement.dataset.theme || 'auto';
 
   function applyTheme(){
+    document.querySelectorAll('[data-style]').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.style === theme)));
     if (theme === 'auto') delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = theme;
     document.querySelectorAll('.theme-toggle').forEach(btn => {
@@ -1419,16 +1606,16 @@
     });
   }
 
-  document.querySelectorAll('.theme-toggle').forEach(btn => {
-    btn.onclick = () => {
-      theme = THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length];
-      try {
-        if (theme === 'auto') localStorage.removeItem(THEME_STORAGE_KEY);
-        else localStorage.setItem(THEME_STORAGE_KEY, theme);
-      } catch (e) {}
-      applyTheme();
-    };
-  });
+  function chooseTheme(value){
+    theme = value;
+    try {
+      if (theme === 'auto') localStorage.removeItem(THEME_STORAGE_KEY);
+      else localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {}
+    applyTheme();
+  }
+  document.querySelectorAll('[data-style]').forEach(b=>b.onclick=()=>chooseTheme(b.dataset.style));
+  document.querySelectorAll('.theme-toggle').forEach(b=>b.onclick=()=>chooseTheme(THEME_ORDER[(THEME_ORDER.indexOf(theme)+1)%THEME_ORDER.length]));
   applyTheme();
 
   // ---------------- Home / reading view ----------------
@@ -1439,19 +1626,68 @@
   const homeView = document.getElementById('home-view');
   const readingView = document.getElementById('reading-view');
 
+  let page = 'today';
+  const routes = [...document.querySelectorAll('[data-destination]')];
+  function navigate(destination, push=true, focus=true){
+    const current = routes.find(b=>b.dataset.destination===destination) || routes[0];
+    const next = current.dataset.destination;
+    if (push && next !== page) history.pushState({page:next},'');
+    page = next;
+    if(page === "today") refreshDashboard();
+    document.getElementById('active-plan').hidden = page !== 'today';
+    if (page !== 'more' && resetBtn.classList.contains('confirm')){
+      clearTimeout(resetArmedTimer);
+      resetBtn.classList.remove('confirm');
+      updateTodayCard();
+    }
+    for (const b of routes){
+      if (b===current) b.setAttribute('aria-current','page');
+      else b.removeAttribute('aria-current');
+    }
+    for (const panel of document.querySelectorAll('[data-page]')){
+      panel.hidden = !panel.dataset.page.split(' ').includes(page);
+    }
+    document.getElementById('location-label').textContent=current.title;
+    if(page==='bible' && browsePanel.hidden) browseToggleBtn.click();
+    if(focus){
+      const title = homeView.querySelector('[data-page]:not([hidden]) h1');
+      if(title){ title.tabIndex=-1; title.focus({preventScroll:true}); }
+      window.scrollTo({top:0,behavior:'instant'});
+    }
+  }
+  routes.forEach(b=>b.onclick=()=>navigate(b.dataset.destination));
+  document.getElementById('active-plan').onclick=()=>navigate('plans');
+  const rail = document.getElementById('rail');
+  function compact(value){
+    homeView.classList.toggle('compact',value);
+    rail.setAttribute('aria-expanded',String(!value));
+    rail.title = value ? 'Expand navigation' : 'Collapse navigation';
+    rail.setAttribute('aria-label',rail.title);
+  }
+  compact(saved('brp-compact')==='1');
+  rail.onclick=()=>{
+    const value = !homeView.classList.contains('compact');
+    compact(value);
+    try { localStorage.setItem('brp-compact',value?'1':'0'); } catch {}
+  };
+
   function showReadingView(){
     if (!readingView.hidden) return;
     homeView.hidden = true;
     readingView.hidden = false;
     syncPassageHeight();
-    history.pushState({ view: 'reading' }, '');
+    history.pushState({ view: 'reading', page }, '');
+    document.getElementById('back-home-btn').focus({preventScroll:true});
     window.scrollTo(0, 0);
   }
 
   function showHomeView(){
+    if(document.getElementById('verse-sheet')) document.getElementById('vs-save')?.click();
+    reader.leave();
     stopSpeech();
     readingView.hidden = true;
     homeView.hidden = false;
+    refreshDashboard();
     window.scrollTo(0, 0);
   }
 
@@ -1459,10 +1695,19 @@
     showReadingView();
     const ref = currentPassage && currentPassage.ref;
     const alreadyOpen = ref && cardRef && ref.plan === cardRef.plan && ref.index === cardRef.index && ref.seg === cardRef.seg;
+    if (alreadyOpen) rememberPassage(currentPassage);
     if (cardRef && !alreadyOpen) openUnit(cardRef.plan, cardRef.index, cardRef.seg);
   };
   document.getElementById('back-home-btn').onclick = () => history.back();
-  window.addEventListener('popstate', () => { if (!readingView.hidden) showHomeView(); });
+  window.addEventListener('popstate', e => {
+    if (e.state?.view === 'reading'){
+      homeView.hidden=true; readingView.hidden=false; syncPassageHeight();
+      document.getElementById('back-home-btn').focus();
+    } else {
+      if (!readingView.hidden) showHomeView();
+      navigate(e.state?.page || 'today', false);
+    }
+  });
 
   // notes.js sorts by book order and opens a noted verse with these.
   window.BrpBooks = BOOK_ORDER;
@@ -1500,6 +1745,7 @@
   browseToggleBtn.onclick = function(){
     const opening = browsePanel.hidden;
     browsePanel.hidden = !opening;
+    browseToggleBtn.setAttribute('aria-expanded',String(opening));
     browseToggleBtn.classList.toggle('open', opening);
     browseToggleBtn.innerHTML = opening
       ? 'Hide book browser <span class="arrow">&#9662;</span>'
@@ -1595,18 +1841,145 @@
     }
   }
 
+  // Only explicit reader visits set a bookmark. Preparing the home card
+  // and changing a plan must never replace the user's place.
+  const dash = id => document.getElementById('dash-'+id);
+  const placeKey = 'brp-last-reading';
+  const nameInput = dash('name');
+  nameInput.value = (saved('brp-display-name') || '').slice(0,32);
+  nameInput.oninput = () => {
+    try { localStorage.setItem('brp-display-name',nameInput.value.trim()); } catch {}
+    greet();
+  };
+  function greet(){
+    const date = new Date(), hour = date.getHours();
+    const name = nameInput.value.trim();
+    dash('hello').textContent = 'Good '+(hour<12?'morning':hour<18?'afternoon':'evening')+(name?', '+name:'');
+    dash('date').textContent = date.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+  }
+  function rememberPassage(p){
+    if (!p || readingView.hidden) return;
+    const r = p.ref;
+    const place = r ? {plan:r.plan,key:getUnits(r.plan)[r.index].key,seg:r.seg}
+      : {book:p.book,chapter:Number(p.chapters),verse:p.highlight?.verse,end:p.highlight?.verseEnd};
+    try { localStorage.setItem(placeKey,JSON.stringify(place)); } catch {}
+    renderPlace();
+  }
+  function renderPlace(){
+    const btn = dash('resume');
+    btn.hidden = true;
+    try {
+      const p = JSON.parse(saved(placeKey));
+      if (!p) return;
+      if (ALL_PLANS.includes(p.plan)){
+        const list = getUnits(p.plan), i = list.byKey[p.key], segment = list[i]?.segs[p.seg];
+        if (!segment || !Number.isInteger(p.seg)) return;
+        dash('place').textContent = formatReading(segment.b,segment.c)+' · '+PLAN_NAMES[p.plan];
+        btn.onclick = () => {
+          if (activePlan !== p.plan) switchPlan(p.plan);
+          resumeNext=true; showReadingView(); openUnit(p.plan,i,p.seg);
+        };
+      } else {
+        if (!BOOK_ORDER.includes(p.book) || !Number.isInteger(p.chapter) || p.chapter<1 || p.chapter>BOOK_CHAPTERS[p.book]) return;
+        const verse = Number.isInteger(p.verse) && p.verse>0 ? p.verse : null;
+        const end = Number.isInteger(p.end) && p.end>verse ? p.end : null;
+        dash('place').textContent = p.book+' '+p.chapter+(verse?':'+verse+(end?'–'+end:''):'');
+        btn.onclick = () => {
+          resumeNext=true; showReadingView();
+          loadPassage(p.book,String(p.chapter),null,verse?{book:p.book,chapter:p.chapter,verse,verseEnd:end}:null);
+        };
+      }
+      btn.hidden = false;
+    } catch {}
+  }
+  function weekly(){
+    const today = new Date(), days = new Set(Object.values(progress));
+    let count=0;
+    for(let i=0;i<7;i++){
+      const d = new Date(today.getFullYear(),today.getMonth(),today.getDate()-(today.getDay()+6)%7+i);
+      const read = d<=today && days.has(isoDate(d)), item = dash('d'+i);
+      if(read) count++;
+      item.textContent = d.getDate()+(read?' ✓':'');
+      item.dataset.state = read?'read':isoDate(d)===isoDate(today)?'today':d>today?'future':'past';
+      item.setAttribute('aria-label',d.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})+(read?', read':d>today?', upcoming':', no completion'));
+    }
+    dash('count').textContent = count+' of 7 days';
+  }
+  const verses = [['John',14,27],['Romans',12,12],['Matthew',5,9],['Philippians',4,6],
+    ['James',1,5],['John',15,12],['Romans',8,28],['Matthew',11,28],['John',8,12],
+    ['Hebrews',11,1],['Galatians',6,9],['Matthew',6,33],['Romans',15,13],['Philippians',4,13]];
+  let verseBook, verseChapter, verseNumber;
+  function rotateDaily(){
+    const dayNumber = Math.floor(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/86400000);
+    [verseBook,verseChapter,verseNumber] = verses[dayNumber%verses.length];
+    const key = ['lords','spirit','serenity','dearlord'][dayNumber%4];
+    const prayer = PRAYERS.find(p=>p.key===key);
+    dash('title').textContent=prayer.title;
+    dash('prayer').textContent=prayer.text;
+  }
+  rotateDaily();
+  dash('verse').onclick=()=>window.BrpOpenVerse(verseBook,verseChapter,verseNumber);
+  let verseVersion;
+  async function dailyVerse(){
+    const version = currentTranslation;
+    if(verseVersion===version.code) return;
+    verseVersion=version.code;
+    const label=verseBook+' '+verseChapter+':'+verseNumber+' · '+version.label;
+    dash('ref').textContent=label;
+    dash('quote').textContent='Open chapter ›';
+    const key='brp-verse-'+label;
+    const cached=saved(key);
+    if(cached){ dash('quote').textContent=cached; return; }
+    try {
+      const response=await fetch('https://bible-api.com/'+encodeURIComponent(verseBook+' '+verseChapter)+'?translation='+version.code);
+      const data=await response.json();
+      const text=data.verses.find(v=>Number(v.verse)===verseNumber)?.text.trim();
+      if(!text || version.code!==verseVersion || dash('ref').textContent!==label) return;
+      dash('quote').textContent=text;
+      localStorage.setItem(key,text);
+    } catch { if(version.code===verseVersion && dash('ref').textContent===label) verseVersion=null; }
+  }
+  function refreshDashboard(){
+    const date = new Date();
+    if (isoDate(date)!==isoDate(now)){
+      now=date;
+      todayMonth=MONTHS[date.getMonth()];
+      todayDate=date.getDate();
+      currentWeekNum=Number(keyForDate('52week',midnight(date)).split(':')[1]);
+      currentCategory=PLAN_52WEEK_DAY_TO_CATEGORY[date.getDay()];
+      rotateDaily();
+      verseVersion=null;
+      forgetUnread();
+      refreshProgressUI();
+    }
+    greet(); renderPlace(); weekly(); dailyVerse();
+  }
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden) refreshDashboard();});
+  window.addEventListener('online',dailyVerse);
+
   // Show today's reading by default, filling the passage panel before the
   // member has clicked anything.
-  switchPlan('daily');
+  setupLibrary();
+  switchPlan(ALL_PLANS.includes(saved('brp-plan')) ? saved('brp-plan') : 'daily');
+  navigate(history.state?.page || 'today', false, false);
+  history.replaceState({page},'');
+  FullBackup.mount({
+    known: key => ALL_PLANS.some(plan=>Object.hasOwn(getUnits(plan).byKey,key)),
+    chapters: BOOK_CHAPTERS, plans: ALL_PLANS, today: isoDate, download: triggerDownload, toast,
+    preferences: ()=>({plan:activePlan,theme,translation:currentTranslation.code,reader:reader.preferences()}),
+    supports: code=>TRANSLATIONS.some(t=>t.code===code),
+    apply(p){
+      if (p.reader) reader.apply(p.reader);
+      localStorage.setItem('brp-plan',p.plan);
+      localStorage.setItem(THEME_STORAGE_KEY,p.theme);
+      if (this.supports(p.translation)) localStorage.setItem('brp-version',p.translation);
+    }
+  });
 
-  // Auto-refresh at midnight and noon (not just every N hours from
-  // whenever the tab happened to load) — a tab left open would otherwise
-  // keep showing yesterday's "Today" entry until manually reloaded.
-  (function scheduleNextRefresh(){
-    const now = new Date();
-    const next = new Date(now);
-    next.setMinutes(0, 0, 0);
-    next.setHours(now.getHours() < 12 ? 12 : 24); // 24 rolls over to next midnight
-    setTimeout(() => location.reload(), next - now);
+  // Update the local date without discarding open notes or leaving the reader.
+  (function nextHour(){
+    const date = new Date(), next = new Date(date);
+    next.setHours(date.getHours()+1,0,0,0);
+    setTimeout(()=>{ refreshDashboard(); nextHour(); },next-date);
   })();
 })();
