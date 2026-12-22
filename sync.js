@@ -122,7 +122,7 @@
         const blocked=queued.length-pending.length;
         for (let i = 0; i < pending.length; i += 1000){
           const batch = pending.slice(i, i + 1000);
-          // sync_push_checked comes with supabase/phase-12-1.sql; until that is run, the plain push still works.
+          // sync_push_checked comes with supabase/sync-push-checked.sql; until that is run, the plain push still works.
           const count=await rpc('sync_push_checked', { p_code: code, p_items: batch })
             .catch(e => e.status === 404 ? rpc('sync_push', { p_code: code, p_items: batch }).then(() => batch.length) : Promise.reject(e));
           if(count!==batch.length)throw Error('Sync was not confirmed. Changes are still pending.');

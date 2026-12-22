@@ -57,7 +57,7 @@ ack=1;
 await checked.run();
 assert.deepEqual(JSON.parse(db.get(key)).dirty,['note:long']);
 console.log('PASS: unconfirmed and oversized records remain queued');
-// Before supabase/phase-12-1.sql is run the checked push is missing (404): the plain push is used.
+// Before supabase/sync-push-checked.sql is run the checked push is missing (404): the plain push is used.
 linked('older-server');
 const calls=[];
 const older=tab(async(url)=>{

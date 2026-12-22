@@ -24,6 +24,6 @@ Deploy all web files together over HTTPS. Run each suite in tools/phase*.test.mj
 
 ## Merged 2026-12-22 (with 12.1 and 13)
 - Compiled and tested here (ChatGPT couldn't run Gradle): app 1.4 builds, 34 unit tests, 14 website test sets.
-- Sync: both clients fall back to the old sync_push while supabase/phase-12-1.sql isn't run yet, so deploy order doesn't matter (test in phase1.test.mjs). The SQL now confirms an item when the server holds that version or a newer one, so two devices saving the same key in the same millisecond can't block sync forever.
+- Sync: both clients fall back to the old sync_push while supabase/sync-push-checked.sql isn't run yet, so deploy order doesn't matter (test in phase1.test.mjs). The SQL now confirms an item when the server holds that version or a newer one, so two devices saving the same key in the same millisecond can't block sync forever.
 - Tags: the website saves tags and collection as you type (they were lost if the verse sheet closed with Escape before the field lost focus); the app writes the org: value with the same JSON text as the website.
 - Checked in Chrome and on the emulator: Jude 1 now has all 25 verses (old address returned only verse 1), KJV comparison, word/phrase/tag/pin/reference search, history, high contrast, cover screen (app: screenshots blocked), local draft recovery after the app is closed.

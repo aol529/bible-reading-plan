@@ -5,7 +5,7 @@ These sources build on the supplied Phase 12 archives. Android version 1.2.1 use
 ## Deployment order
 
 1. Export a full backup before upgrading. Keep it private because it contains personal notes and journals.
-2. On an existing Supabase installation with sync_push and sync_pull, run supabase/phase-12-1.sql from the Android archive in the SQL editor. On a fresh installation run supabase/sync.sql first. The new function leaves the old clients' endpoints in place. Test on a staging project before production.
+2. On an existing Supabase installation with sync_push and sync_pull, run supabase/sync-push-checked.sql from the Android archive in the SQL editor. On a fresh installation run supabase/sync.sql first. The new function leaves the old clients' endpoints in place. Test on a staging project before production.
 3. Verify that sync_push_checked returns the submitted item count for a valid batch. It confirms stored values or a newer server record, following existing timestamp rules. A conflicting value at an identical timestamp fails the batch. Missing or unsuccessful confirmation keeps changes pending. Shorten oversized notes and retry using Sync now. Until the function is installed, new clients with pending changes cannot complete sync.
 4. Deploy the entire website over HTTPS. Reopen online once to update the service worker. Reopen each of the five single-chapter books online if an incomplete saved copy was removed. Existing valid cached chapters are migrated locally.
 5. Build Android with the project's Gradle wrapper using ./gradlew :app:testDebugUnitTest assembleDebug. Install on a test device and verify sync before signing or distributing a release.
