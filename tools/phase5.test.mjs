@@ -16,6 +16,7 @@ panel.getBoundingClientRect=()=>({top:0,bottom:400});
 body.querySelectorAll=selector=>{
  const nodes=body.children.filter(n=>n.className==='chapter-head');
  if(selector==='.chapter-head')return nodes;
+ if(selector==='.chapter-head, .verse')return body.children.flatMap(el=>el.className==='chapter-head'?[el]:el.children.filter(n=>n.dataset?.ref).map((v,i)=>Object.assign(v,{textContent:'Verse '+(i+1)})));
  if(selector!=='.verse[data-ref]')return [];
  const vs=body.children.flatMap(el=>el.children).filter(n=>n.dataset?.ref);
  vs.forEach((v,i)=>{
@@ -45,9 +46,10 @@ assert(e['reading-view'].classList.contains('no-numbers'));
 e['reader-focus'].click();assert(e['reading-view'].classList.contains('focus-mode'));
 e['reader-focus'].click();assert(!e['reading-view'].classList.contains('focus-mode'));
 const audio=e['passage-listen-btn'];
-audio.click();assert(played && !e['reader-stop'].hidden);
+const speechStart=()=>new Promise(r=>setTimeout(r,60));
+audio.click();await speechStart();assert(played && !e['reader-stop'].hidden);
 audio.click();assert(!played);
-audio.click();assert(played);
+audio.click();await speechStart();assert(played);
 e['reader-stop'].click();assert(!played && e['reader-stop'].hidden);
 panel.scrollTop=320;
 history.back();

@@ -1,6 +1,6 @@
 // Portable full backup. Only allowlisted fields travel between devices.
 const FullBackup = (() => {
-  const fields = {progress:'tick:',starts:'start:',notes:'note:',highlights:'hl:',schedules:'schedule:',archive:'finish:'};
+  const fields = {progress:'tick:',starts:'start:',notes:'note:',highlights:'hl:',bookmarks:'bm:',study:'study:',requests:'pr:',schedules:'schedule:',archive:'finish:'};
   function check(ok){ if (!ok) throw Error('Invalid or unsupported full backup. No data imported.'); }
   const record = x => x && typeof x === 'object' && !Array.isArray(x);
   const text = x => typeof x === 'string' && x.trim().length > 0;
@@ -8,7 +8,7 @@ const FullBackup = (() => {
     check(record(file) && file.app === 'bible-reading-plan' && file.version === 2);
     const entries = [], prayers = [], summary = [];
     for (const [field,prefix] of Object.entries(fields)){
-      if((field==='schedules'||field==='archive') && !(field in file))continue;
+      if((field==='schedules'||field==='archive'||field==='bookmarks'||field==='study'||field==='requests') && !(field in file))continue;
       check(record(file[field]));
       let count = 0;
       for (const [id,value] of Object.entries(file[field])){
@@ -18,12 +18,17 @@ const FullBackup = (() => {
         } else if(field==='archive'){
           const [plan,date,...rest]=id.split('|');
           check(plans.includes(plan) && PlanSchedule.validDate(date) && !rest.length && value===1);
-        } else if (field === 'progress') check(known(id) && (value === 1 || BrpSync.completion(value) === value && typeof value === 'string' && value.length === 10));
+        } else if (field === 'requests') check(/^[A-Za-z0-9-]{1,40}$/.test(id) && typeof BrpPrayer !== 'undefined' && BrpPrayer.parse(value));
+        else if (field === 'study') check(/^[A-Za-z0-9-]{1,40}$/.test(id) && typeof BrpStudy !== 'undefined' && BrpStudy.parse(value, chapters));
+        else if (field === 'progress') check(known(id) && (value === 1 || BrpSync.completion(value) === value && typeof value === 'string' && value.length === 10));
         else if (field === 'starts') check(plans.includes(id) && typeof BrpSync.completion(value) === 'string');
         else {
           const [book,c,v] = id.split('|');
           check(/^[^|]+\|[1-9]\d*\|[1-9]\d*$/.test(id) && +c <= chapters[book] && +v <= 999);
-          check(field === 'notes' ? text(value) : ['yellow','green','blue','pink'].includes(value));
+          if (field === 'bookmarks'){
+            const m = typeof value === 'string' && /^(\d{4}-\d{2}-\d{2})(?::([1-9]\d{0,2}))?$/.exec(value);
+            check(m && typeof BrpSync.completion(m[1]) === 'string' && (!m[2] || +m[2] > +v));
+          } else check(field === 'notes' ? text(value) : ['yellow','green','blue','pink'].includes(value));
         }
         const old = local[field][id];
         if (old == null || (field === 'progress' && old === 1 && value !== 1)){

@@ -272,87 +272,14 @@
   const passageListenBtn = document.getElementById('passage-listen-btn');
   let activeLink = null;
 
-  // Read-aloud: the browser's own speech (Web Speech API). It needs a voice
-  // installed on the device: phones and Windows/Mac have them, but Chrome on
-  // Linux often has none, and then speaking silently does nothing. So the
-  // button only shows once the browser reports at least one voice (they
-  // can arrive late, hence voiceschanged). speechText is rebuilt for each
-  // passage (verse text only, no verse numbers, so it reads naturally). It
-  // is spoken a few sentences at a time: Chrome can cut a long utterance
-  // off after about 15 seconds.
-  const speechSupported = 'speechSynthesis' in window;
-  let speechText = '';
-  let speechState = 'idle'; // idle | playing | paused
-  let voices = [];
-  let chunks = [], chunkAt = 0;
-  const canSpeak = () => speechSupported && voices.length > 0;
-  function showListen(){ passageListenBtn.hidden = !canSpeak() || !speechText; }
-  if (speechSupported){
-    const loadVoices = () => { voices = window.speechSynthesis.getVoices(); showListen(); };
-    loadVoices();
-    window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
-  }
-  // An English voice if there is one, preferring the device's own.
-  function pickVoice(){
-    const en = voices.filter(v => /^en(-|_|$)/i.test(v.lang));
-    return en.find(v => v.default) || en.find(v => v.localService) || en[0] || null;
-  }
-  function chunked(text){
-    const out = [];
-    (text.match(/[^.!?;:]+[.!?;:]+["'’”)]*\s*|[^.!?;:]+$/g) || [text]).forEach(sentence => {
-      const last = out[out.length - 1];
-      if (last && last.length + sentence.length < 220) out[out.length - 1] = last + sentence;
-      else out.push(sentence);
-    });
-    return out.map(c => c.trim()).filter(Boolean);
-  }
-  function speakNext(){
-    if (speechState !== 'playing') return;
-    if (chunkAt >= chunks.length){ speechState = 'idle'; updateListenBtn(); return; }
-    const utter = new SpeechSynthesisUtterance(chunks[chunkAt++]);
-    const v = pickVoice();
-    if (v){ utter.voice = v; utter.lang = v.lang; }
-    utter.onend = speakNext;
-    utter.onerror = e => {
-      if (e.error === 'interrupted' || e.error === 'canceled') return;
-      speechState = 'idle'; updateListenBtn();
-      toast('Read-aloud stopped: this device couldn’t speak the passage.');
-    };
-    window.speechSynthesis.speak(utter);
-  }
-
-  function updateListenBtn(){
-    if (!speechSupported) return;
-    reader.speech(speechState !== 'idle');
-    passageListenBtn.classList.toggle('playing', speechState !== 'idle');
-    passageListenBtn.innerHTML = speechState === 'idle' ? '&#128266; Listen'
-      : speechState === 'playing' ? '&#10073;&#10073; Pause'
-      : '&#9654; Resume';
-  }
-  function stopSpeech(){
-    speechState = 'idle';
-    chunks = []; chunkAt = 0;
-    if (speechSupported) window.speechSynthesis.cancel();
-    updateListenBtn();
-  }
-  if (speechSupported){
-    passageListenBtn.addEventListener('click', () => {
-      if (speechState === 'idle'){
-        if (!speechText || !canSpeak()) return;
-        window.speechSynthesis.cancel();
-        chunks = chunked(speechText); chunkAt = 0;
-        speechState = 'playing';
-        speakNext();
-      } else if (speechState === 'playing'){
-        window.speechSynthesis.pause();
-        speechState = 'paused';
-      } else {
-        window.speechSynthesis.resume();
-        speechState = 'playing';
-      }
-      updateListenBtn();
-    });
-  }
+  // Read-aloud is the audio Bible player in audio.js (BrpAudio): verse by
+  // verse with the verse highlighted, speed, sleep timer, skip, resume.
+  window.brpAudio = typeof BrpAudio !== 'undefined' ? BrpAudio.mount({
+    listen: passageListenBtn, stopBtn: document.getElementById('reader-stop'), panel: passagePanel, toast,
+    canMark: () => !document.getElementById('plan-bar').hidden && !document.getElementById('plan-bar-done').classList.contains('done'),
+    mark: () => document.getElementById('plan-bar-done').click(),
+  }) : null;
+  const stopSpeech = () => { if (window.brpAudio) brpAudio.stop(); };
 
   // Locks the passage panel to the exact height of whichever day/week/month
   // table is currently visible, so the last row of that table always sits
@@ -434,9 +361,7 @@
     if (linkEl) linkEl.classList.add('active');
     activeLink = linkEl || null;
 
-    stopSpeech();
-    speechText = '';
-    showListen();
+    if (window.brpAudio) brpAudio.clear();
     showPanelState('loading');
     const targets = chapterTargets(book, chapters);
     const title = formatReading(book, chapters);
@@ -450,19 +375,16 @@
 
       passageBody.innerHTML = '';
       let liveWordCount = 0;
-      const speechParts = [];
       chapterResults.forEach((data, i) => {
         if (!data || !data.verses){ return; }
         const head = document.createElement('div');
         head.className = 'chapter-head';
         head.textContent = targets[i].book + ' ' + targets[i].chapter;
         passageBody.appendChild(head);
-        speechParts.push(targets[i].book + ' chapter ' + targets[i].chapter + '.');
 
         const p = document.createElement('p');
         data.verses.forEach(v => {
           liveWordCount += v.text.trim() ? v.text.trim().split(/\s+/).length : 0;
-          if (v.text.trim()) speechParts.push(v.text.trim());
           const span = document.createElement('span');
           span.className = 'verse';
           span.dataset.ref = targets[i].book + '|' + targets[i].chapter + '|' + v.verse;
@@ -484,8 +406,7 @@
         passageBody.innerHTML = '<div class="passage-error">Couldn\'t load this passage.</div>';
       }
 
-      speechText = speechParts.join(' ');
-      showListen();
+      if (window.brpAudio) brpAudio.load(JSON.stringify([currentTranslation.code, book, chapters, ref ? [ref.plan, ref.index, ref.seg] : null]), passageBody);
 
       passageTitle.textContent = title;
       const liveMinutes = liveWordCount ? Math.max(1, Math.round(liveWordCount / READING_WPM)) : null;
@@ -1287,6 +1208,7 @@
     updatePlanBar();
     updateProgressSummary();
     updateTodayCard();
+    if (window.brpStats) brpStats.draw();
     if (window.BrpNotes) BrpNotes.refresh();
   }
 
@@ -1414,6 +1336,7 @@
     btn.onclick = () => {
       currentTranslation = t;
       try { localStorage.setItem('brp-version',t.code); } catch {}
+      dispatchEvent(new Event('brp-version'));
       versionList.querySelectorAll('.version-btn').forEach(b => b.classList.toggle('active', b.dataset.code === t.code));
       if (currentPassage){
         reader.save(); resumeNext=true;
@@ -1975,6 +1898,51 @@
       if (this.supports(p.translation)) localStorage.setItem('brp-version',p.translation);
     }
   });
+
+  OfflineBible.mount({
+    books: BOOK_ORDER, chapters: BOOK_CHAPTERS, translation: () => currentTranslation,
+    // The next 14 unticked readings of the plan on Today, as single chapters.
+    upcoming(){
+      const seen = new Set(), out = [];
+      getUnits(activePlan).filter(u => !isDone(u.key)).slice(0,14).forEach(u => u.segs.forEach(seg =>
+        chapterTargets(seg.b, seg.c).forEach(t => { const k=t.book+' '+t.chapter; if(!seen.has(k)){ seen.add(k); out.push(t); } })));
+      return out;
+    }
+  });
+
+  window.brpStats = BrpStats.mount({
+    data: () => ({
+      plans: ALL_PLANS.map(plan => ({id: plan, name: PLAN_NAMES[plan], units: getUnits(plan).map(u => ({key: u.key, label: u.label,
+        chapters: u.chapters || (u.chapters = u.segs.flatMap(seg => chapterTargets(seg.b, seg.c)))}))})),
+      progress, books: BOOK_ORDER, chapters: BOOK_CHAPTERS, words: typeof WORD_COUNTS === 'undefined' ? {} : WORD_COUNTS,
+      time: BrpSync.under('rt:'), today: isoDate()
+    }),
+    plans: ALL_PLANS.map(plan => ({id: plan, name: PLAN_NAMES[plan], report: () => report(plan), get current(){ return plan === activePlan; }})),
+    readingOpen: () => !readingView.hidden,
+    // Missed days: +1 catch-up a day, or a fresh start from the next unread reading (ticks kept).
+    recover(kind){
+      const plan = activePlan, r = report(plan), total = getUnits(plan).length;
+      if (kind === 'catch-up') changeSchedule(plan, starts[plan], PlanSchedule.edit(r.s, isoDate(), total, {extra: 1}));
+      else {
+        const order = orderedKeys(plan, starts[plan]), next = order.findIndex(k => !progress[k]);
+        changeSchedule(plan, starts[plan], PlanSchedule.edit(r.s, isoDate(), total, {base: next < 0 ? total : next, paused: false}));
+      }
+      toast(kind === 'catch-up' ? 'One extra reading a day until you\u2019re caught up.' : 'Fresh start. Missed days forgiven; your ticks are kept.');
+    }
+  });
+  BrpSync.onRemote(() => brpStats && brpStats.draw());
+  window.brpPrayer = BrpPrayer.mount({today: isoDate});
+  window.brpStudy = BrpStudy.mount({chapters: BOOK_CHAPTERS, today: isoDate, open: (b, c, v) => window.BrpOpenVerse(b, c, v)});
+  // Study this reading: opens the entry already linked to this plan reading, or starts one.
+  document.getElementById('plan-bar-study').onclick = () => {
+    const ref = currentPassage && currentPassage.ref;
+    if (!ref || !brpStudy) return;
+    const unit = getUnits(ref.plan)[ref.index];
+    const found = brpStudy.entries().find(x => x.e.plan === unit.key);
+    brpStudy.open(found ? found.id : null, {plan: unit.key, label: (unit.label + ' · ' + unit.segs.map(x => formatReading(x.b, x.c)).join(', ')).slice(0, 120)});
+  };
+  document.getElementById('dash-stats').onclick = e => { e.preventDefault(); navigate('plans', true, false); document.getElementById('reading-stats').scrollIntoView({block:'start'}); };
+  brpStats.draw();
 
   // Update the local date without discarding open notes or leaving the reader.
   (function nextHour(){

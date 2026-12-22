@@ -7,6 +7,7 @@
 //   start:<plan id>          the plan's start date
 //   hl:<Book>|<ch>|<verse>   highlight colour
 //   note:<Book>|<ch>|<verse> note text
+//   bm:<Book>|<ch>|<verse>   bookmark: date added, "2026-12-22", or "2026-12-22:5" for a range ending at verse 5
 // v null means deleted. The newer t wins. Items live in this browser's
 // localStorage ('brp-sync-v1'); app.js keeps its own progress/starts copies
 // up to date from them. Loaded before app.js; window.BrpSync is its API.
@@ -253,7 +254,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) run(); });
 
   window.BrpSync = {
-    put, putAll, value, under, run, refresh: reconcile, saved: () => !warning,
+    put, putAll, value, under, run, time: k => (state.items[k] && state.items[k].t) || 0, refresh: reconcile, saved: () => !warning,
     completion(raw){
       if (raw === 1 || raw === '1') return 1;
       if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;

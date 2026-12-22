@@ -4,10 +4,14 @@
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
 <title>A Man After God's Own Heart — Daily Bible Reading Plan</title>
+<link rel="manifest" href="manifest.json"/>
+<meta name="theme-color" content="#7C5A16"/>
+<link rel="icon" type="image/svg+xml" href="img/icon/icon.svg"/>
+<link rel="apple-touch-icon" href="img/icon/icon-192.png"/>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;0,900;1,600&family=Lora:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet"/>
-<link rel="stylesheet" href="style.css?v=777f4ec4"/>
+<link rel="stylesheet" href="style.css?v=99edd1f9"/>
 <script>
   // Apply a saved Light/Dark choice before first paint, so the page
   // doesn't flash the wrong theme while app.js loads.
@@ -131,14 +135,15 @@
 
 
 </div>
+<div data-page="plans" hidden><section class="extras" id="reading-stats"></section></div>
 <div data-page="plans" hidden><section class="extras" id="plan-charts"></section></div>
-<div data-page="journal" hidden><h1>Journal</h1><section class="extras" id="my-notes"></section></div>
+<div data-page="journal" hidden><h1>Journal</h1><section class="extras" id="prayer-journal"></section><section class="extras" id="study-journal"></section><section class="extras" id="my-notes"></section></div>
 <div data-page="today">
   <details class="daily-block" open>
     <summary>This week <strong id="dash-count"></strong></summary>
     <div class="days"><div>Mon<span id="dash-d0"></span></div><div>Tue<span id="dash-d1"></span></div><div>Wed<span id="dash-d2"></span></div><div>Thu<span id="dash-d3"></span></div><div>Fri<span id="dash-d4"></span></div><div>Sat<span id="dash-d5"></span></div><div>Sun<span id="dash-d6"></span></div></div>
     <div class="brp-streak" id="brp-streak" hidden></div>
-    <small>Days with dated completions across all plans</small>
+    <small>Days with dated completions across all plans · <a href="#reading-stats" id="dash-stats">Reading stats ›</a></small>
   </details>
   <button type="button" class="daily-block verse-link" id="dash-verse">
     <span>Daily scripture</span><strong id="dash-ref"></strong>
@@ -172,6 +177,17 @@
   <small>One copy in this browser. Turning it off deletes the copy. Save a file before clearing browser data.</small>
   <p><button type="button" class="download-btn" hidden id="backup-local">Preview copy</button></p>
   <div id="backup-status" role="status"></div>
+</details>
+<details class="backup-box" id="offline-box">
+  <summary>Offline reading</summary>
+  <p>Chapters you open are kept for reading without internet. Save more ahead of time here, in the version you read in. Add this site to your home screen to open it like an app.</p>
+  <p id="offline-count"></p>
+  <button type="button" class="download-btn primary offline-go" id="offline-upcoming">Next 14 readings</button>
+  <p><label>Book <select id="offline-book"></select></label> <button type="button" class="download-btn offline-go" id="offline-book-go">Save book</button></p>
+  <button type="button" class="download-btn offline-go" id="offline-all">Whole Bible</button>
+  <button type="button" class="download-btn" hidden id="offline-stop">Stop</button>
+  <p><button type="button" class="download-btn" hidden id="offline-remove">Remove saved chapters</button></p>
+  <div id="offline-status" role="status"></div>
 </details>
 <dialog id="backup-dialog" aria-labelledby="backup-title">
   <h2 id="backup-title">Review restore</h2>
@@ -211,10 +227,21 @@
   <label>Line spacing <output id="spacing-out"></output><input id="reader-spacing" type="range" min="130" max="220" step="5"></label>
   <label>Side margins <output id="margin-out"></output><input id="reader-margin" type="range" min="8" max="40"></label>
   <label><input id="reader-numbers" type="checkbox"> Show verse numbers</label>
+  <label hidden>Read-aloud voice <select id="audio-voice"></select></label>
   <p class="reader-sample">A quiet moment to read.</p>
   <div><button type="button" id="reader-reset">Reset</button><button type="button" id="reader-done">Done</button></div>
 </dialog>
-<div class="reader-voice"><button type="button" class="listen-btn" id="passage-listen-btn" hidden>Listen</button><button type="button" id="reader-stop" hidden>Stop</button></div>
+<div class="reader-voice">
+  <div class="audio-bar" id="audio-bar" role="group" aria-label="Audio Bible" hidden>
+    <span class="audio-now" id="audio-now" aria-live="polite"></span>
+    <button type="button" id="audio-prev" aria-label="Previous verse">&#9198;</button>
+    <button type="button" id="audio-next" aria-label="Next verse">&#9197;</button>
+    <button type="button" id="audio-rate" aria-label="Reading speed">1×</button>
+    <button type="button" id="audio-sleep" aria-label="Sleep timer">&#9790; Sleep</button>
+    <button type="button" id="audio-mark" class="playing" hidden>&#10003; Mark as read</button>
+  </div>
+  <button type="button" class="listen-btn" id="passage-listen-btn" hidden>Listen</button><button type="button" id="reader-stop" hidden>Stop</button>
+</div>
 <nav class="months" id="month-nav"></nav>
 
 <div class="week-nav" id="week-nav" hidden>
@@ -273,6 +300,7 @@
           <button type="button" id="plan-bar-done" class="plan-bar-done" title="Mark as read (M)">Mark as read</button>
           <button type="button" id="plan-bar-next" title="Next (→)">Next &#8250;</button>
         </div>
+        <button type="button" class="plan-bar-study" id="plan-bar-study">&#9998; Study this reading</button>
       </div>
       <a id="passage-gateway-link" class="passage-gw-link" target="_blank" rel="noopener noreferrer">View on BibleGateway (NIV) &#8599;</a>
     </div>
@@ -300,21 +328,75 @@
 
 </div>
 
-<script src="data-daily.js?v=777f4ec4"></script>
-<script src="data-52week.js?v=777f4ec4"></script>
-<script src="data-nt90.js?v=777f4ec4"></script>
-<script src="data-ot60.js?v=777f4ec4"></script>
-<script src="data-bible90.js?v=777f4ec4"></script>
-<script src="data-wordcounts.js?v=777f4ec4"></script>
-<script src="sync.js?v=777f4ec4"></script>
-<script src="data-prayers.js?v=777f4ec4"></script>
-<script src="schedule.js?v=777f4ec4"></script>
-<script src="backup.js?v=777f4ec4"></script>
-<script src="reader.js?v=777f4ec4"></script>
-<script src="app.js?v=777f4ec4"></script>
+<dialog id="study-dialog" aria-labelledby="sj-title">
+  <h2 id="sj-title">Study</h2>
+  <p class="sj-when" id="sj-when"></p>
+  <label for="sj-label">Passage</label>
+  <input id="sj-label" maxlength="120" placeholder="e.g. Ruth 1:16–17" autocomplete="off">
+  <label for="sj-s"><b>S</b>cripture</label>
+  <textarea id="sj-s" rows="3" maxlength="2000" placeholder="The words that stood out"></textarea>
+  <label for="sj-o"><b>O</b>bservation</label>
+  <textarea id="sj-o" rows="3" maxlength="2000" placeholder="What does the passage say?"></textarea>
+  <label for="sj-a"><b>A</b>pplication</label>
+  <textarea id="sj-a" rows="3" maxlength="2000" placeholder="How does it apply to my life?"></textarea>
+  <label for="sj-p"><b>P</b>rayer</label>
+  <textarea id="sj-p" rows="3" maxlength="2000" placeholder="My prayer in response"></textarea>
+  <div id="sj-status" role="status"></div>
+  <div class="sj-buttons">
+    <button type="button" class="download-btn danger" id="sj-delete" hidden>Delete</button>
+    <button type="button" class="download-btn" id="sj-open" hidden>Open passage</button>
+    <span></span>
+    <button type="button" class="download-btn" id="sj-cancel">Cancel</button>
+    <button type="button" class="download-btn primary" id="sj-save">Save</button>
+  </div>
+</dialog>
+<dialog id="prayer-dialog" aria-labelledby="pj-title">
+  <h2 id="pj-title">Prayer request</h2>
+  <p class="sj-when" id="pj-history"></p>
+  <label for="pj-t">I'm praying for</label>
+  <input id="pj-t" maxlength="120" autocomplete="off" placeholder="e.g. Healing for a friend">
+  <label for="pj-c">Category</label>
+  <select id="pj-c"><option value="family">Family</option><option value="friends">Friends</option><option value="health">Health</option><option value="work">Work and study</option><option value="church">Church</option><option value="guidance">Guidance</option><option value="thanks">Thanksgiving</option><option value="world">The world</option><option value="other">Other</option></select>
+  <label for="pj-r">Scripture (optional)</label>
+  <input id="pj-r" maxlength="120" autocomplete="off" placeholder="e.g. Philippians 4:6">
+  <label for="pj-n">Private reflections</label>
+  <textarea id="pj-n" rows="3" maxlength="2000"></textarea>
+  <label class="pj-check"><input type="checkbox" id="pj-rem"> Remind me daily <small>· in the app</small></label>
+  <label class="pj-check"><input type="checkbox" id="pj-done"> Answered</label>
+  <div id="pj-answer" hidden>
+    <label for="pj-ad">Answered on</label>
+    <input type="date" id="pj-ad">
+    <label for="pj-tm">How it was answered</label>
+    <textarea id="pj-tm" rows="3" maxlength="2000"></textarea>
+  </div>
+  <div id="pj-status" class="sj-status" role="status"></div>
+  <div class="sj-buttons">
+    <button type="button" class="download-btn danger" id="pj-delete" hidden>Delete</button>
+    <span></span>
+    <button type="button" class="download-btn" id="pj-cancel">Cancel</button>
+    <button type="button" class="download-btn primary" id="pj-save">Save</button>
+  </div>
+</dialog>
+<script src="data-daily.js?v=99edd1f9"></script>
+<script src="data-52week.js?v=99edd1f9"></script>
+<script src="data-nt90.js?v=99edd1f9"></script>
+<script src="data-ot60.js?v=99edd1f9"></script>
+<script src="data-bible90.js?v=99edd1f9"></script>
+<script src="data-wordcounts.js?v=99edd1f9"></script>
+<script src="sync.js?v=99edd1f9"></script>
+<script src="data-prayers.js?v=99edd1f9"></script>
+<script src="schedule.js?v=99edd1f9"></script>
+<script src="prayer.js?v=99edd1f9"></script>
+<script src="study.js?v=99edd1f9"></script>
+<script src="backup.js?v=99edd1f9"></script>
+<script src="reader.js?v=99edd1f9"></script>
+<script src="stats.js?v=99edd1f9"></script>
+<script src="offline.js?v=99edd1f9"></script>
+<script src="audio.js?v=99edd1f9"></script>
+<script src="app.js?v=99edd1f9"></script>
 
-<script src="extras.js?v=777f4ec4"></script>
-<script src="notes.js?v=777f4ec4"></script>
+<script src="extras.js?v=99edd1f9"></script>
+<script src="notes.js?v=99edd1f9"></script>
 
 </body>
 </html>

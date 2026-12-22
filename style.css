@@ -596,6 +596,18 @@ tr.missed td.day::after{ content:'\2022'; margin-left:3px; }
 .note-item:hover{ border-color:var(--gold-light); }
 .note-item.hl-edge-yellow{ border-left-color:#f2cf5b; } .note-item.hl-edge-green{ border-left-color:#8fcb86; }
 .note-item.hl-edge-blue{ border-left-color:#8db8e6; } .note-item.hl-edge-pink{ border-left-color:#f0a3b6; }
+.bm-mark{ font-size:.8em; margin-right:2px; }
+.jn-chips{ display:flex; flex-wrap:wrap; gap:6px; margin:0 0 8px; }
+.jn-chip{ font:inherit; font-size:.88rem; border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:999px; padding:5px 12px; cursor:pointer; }
+.jn-chip small{ color:var(--muted); }
+.jn-chip.on{ border-color:var(--gold); background:var(--gold); color:var(--bg-1); }
+.jn-chip.on small{ color:inherit; opacity:.8; }
+.jn-colours{ display:flex; gap:10px; margin:0 0 8px; }
+.jn-colours .swatch{ width:30px; height:30px; }
+.jn-tools{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:0 0 10px; }
+.jn-tools input{ flex:1 1 12rem; min-width:0; font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:7px 10px; }
+.jn-tools select{ font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:7px; }
+.jn-tags{ font-style:normal; font-weight:400; font-size:.85em; }
 .backup-box,#backup-dialog{background:var(--bg-1);color:var(--ink);border:1px solid var(--gold);border-radius:14px;line-height:1.6;padding:1rem;margin:1rem auto;max-width:min(90%,36rem);box-sizing:border-box}
 .backup-box summary{cursor:pointer;font-weight:bold;color:var(--gold-deep)}
 .backup-box select{font:inherit;color:inherit;background:var(--bg-1);padding:.35rem;border-radius:8px}
@@ -770,3 +782,75 @@ tr.missed td.day::after{ content:'\2022'; margin-left:3px; }
 #lib-dialog p{font-size:.92rem;line-height:1.55}
 #lib-queue:empty{display:none}
 #lib-goal{color:var(--gold-deep);font-weight:700}
+
+/* Reading stats (stats.js) */
+.st-box summary{ cursor:pointer; list-style:none; }
+.st-box summary::-webkit-details-marker{ display:none; }
+.st-tiles{ display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px; margin:4px 0 14px; }
+.st-tile{ background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:10px 12px; display:flex; flex-direction:column; gap:2px; min-width:0; }
+.st-tile strong{ font-family:'Playfair Display',Georgia,serif; font-size:1.45rem; color:var(--ink); line-height:1.1; }
+.st-tile span{ font-size:.8rem; color:var(--muted); }
+.st-h{ font-size:1rem; color:var(--gold-deep); margin:16px 0 8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.st-h small{ color:var(--muted); font-weight:400; }
+.st-bar{ display:grid; grid-template-columns:3rem 1fr; align-items:center; gap:2px 8px; margin:0 0 8px; font-size:.9rem; }
+.st-bar small{ grid-column:2; color:var(--muted); font-size:.78rem; }
+.st-track{ height:10px; border-radius:6px; background:var(--line); overflow:hidden; }
+.st-track i{ display:block; height:100%; background:var(--gold); border-radius:6px; }
+.st-weeks{ display:grid; grid-template-columns:repeat(8,1fr); gap:6px; height:90px; align-items:end; }
+.st-weeks div{ display:flex; flex-direction:column; justify-content:flex-end; align-items:center; height:100%; gap:4px; }
+.st-weeks i{ display:block; width:100%; min-height:3px; background:var(--gold); border-radius:4px 4px 0 0; }
+.st-weeks span{ font-size:.7rem; color:var(--muted); }
+.st-cal-head{ justify-content:space-between; }
+.st-nav{ font:inherit; font-size:1.2rem; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:8px; width:2.2rem; height:2rem; cursor:pointer; }
+.st-nav:disabled{ opacity:.35; cursor:default; }
+.st-cal{ display:grid; grid-template-columns:repeat(7,1fr); gap:4px; text-align:center; }
+.st-cal b{ font-size:.72rem; color:var(--muted); font-weight:600; }
+.st-day{ font:inherit; font-size:.85rem; aspect-ratio:1; border-radius:8px; border:1px solid var(--line); background:var(--surface); color:var(--ink); cursor:pointer; padding:0; min-width:0; }
+.st-day.out{ opacity:.35; }
+.st-day.today{ border-color:var(--gold); border-width:2px; }
+.st-day.on{ outline:2px solid var(--ink); outline-offset:1px; }
+.st-day[data-level="1"]{ background:color-mix(in srgb,var(--gold) 25%,var(--surface)); }
+.st-day[data-level="2"]{ background:color-mix(in srgb,var(--gold) 45%,var(--surface)); }
+.st-day[data-level="3"]{ background:color-mix(in srgb,var(--gold) 70%,var(--surface)); }
+.st-day[data-level="4"]{ background:var(--gold); color:var(--bg-1); }
+.st-picked{ font-size:.9rem; color:var(--text-body); min-height:1.4em; }
+.st-plans{ list-style:none; padding:0; margin:0; display:grid; gap:6px; }
+.st-plans li{ display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:8px 12px; font-size:.92rem; }
+.st-plans span{ color:var(--muted); }
+.st-recover{ margin:14px 0 0; padding:12px; border:1px solid var(--gold); border-radius:12px; background:var(--surface); }
+.st-recover p{ margin:0 0 8px; }
+.st-recover small,.st-note{ display:block; color:var(--muted); font-size:.8rem; margin-top:8px; }
+
+/* Study journal (study.js) */
+.sj-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+.sj-head .extras-title{ margin:0; }
+#study-dialog,#prayer-dialog{ background:var(--bg-1); color:var(--ink); border:1px solid var(--gold); border-radius:14px; padding:1rem; width:min(94vw,40rem); max-height:92vh; box-sizing:border-box; }
+#study-dialog h2,#prayer-dialog h2{ margin:0; font-family:'Playfair Display',Georgia,serif; }
+#study-dialog label,#prayer-dialog label{ display:block; margin:10px 0 4px; color:var(--gold-deep); font-weight:600; }
+#study-dialog label b{ font-size:1.15em; }
+#study-dialog input,#study-dialog textarea,#prayer-dialog input,#prayer-dialog textarea,#prayer-dialog select{ width:100%; box-sizing:border-box; font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:8px 10px; resize:vertical; }
+.sj-when{ color:var(--muted); font-size:.85rem; margin:2px 0 0; }
+#sj-status,#pj-status{ color:var(--error); font-size:.9rem; min-height:1.2em; margin-top:6px; }
+.sj-buttons{ display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-top:8px; }
+.sj-buttons span{ flex:1; }
+.plan-bar-study{ display:block; margin:8px auto 0; font:inherit; font-size:.9rem; background:none; border:none; color:var(--gold-deep); cursor:pointer; text-decoration:underline; }
+
+/* Prayer journal (prayer.js) */
+#prayer-dialog .pj-check{ display:flex; align-items:center; gap:8px; font-weight:400; color:var(--ink); }
+#prayer-dialog .pj-check input{ width:auto; }
+#prayer-dialog .pj-check small{ color:var(--muted); }
+.pj-row{ display:flex; gap:6px; align-items:stretch; }
+.pj-row .note-item{ flex:1; min-width:0; }
+.pj-prayed{ white-space:nowrap; align-self:center; }
+.pj-answered{ border-left-color:var(--gold); }
+.pj-due{ color:var(--gold-deep); font-weight:600; margin:0 0 8px; }
+#pj-cat{ font:inherit; font-size:.88rem; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:999px; padding:4px 10px; }
+
+/* Audio Bible player (audio.js) */
+#reading-view .reader-voice{flex-direction:row;justify-content:flex-end}
+.audio-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex-basis:100%;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:6px 8px;box-shadow:var(--shadow-md)}
+.audio-bar[hidden]{display:none}
+.audio-now{font-size:.85rem;color:var(--muted);margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42vw}
+.reader-voice .audio-bar button{box-shadow:none;min-width:40px}
+.audio-bar #audio-sleep.on{border-color:var(--gold);color:var(--gold-deep)}
+.verse.verse-speaking{background:color-mix(in srgb,var(--gold) 22%,transparent);border-radius:4px;box-shadow:0 0 0 2px color-mix(in srgb,var(--gold) 22%,transparent)}

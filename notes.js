@@ -1,6 +1,6 @@
-// Verse highlights and notes, the "My notes" list and the reading streak,
-// the same as in the Bible Plan app. Stored in sync.js items (hl:/note:
-// keys, "Book|chapter|verse"), so they sync. Tap a verse in a passage to
+// Verse highlights, notes and bookmarks, the Journal list and the reading
+// streak, the same as in the Bible Plan app. Stored in sync.js items
+// (hl:/note:/bm: keys, "Book|chapter|verse"), so they sync. Tap a verse in a passage to
 // highlight it or write a note. Loaded after app.js; window.BrpNotes is
 // what app.js calls back into.
 (function(){
@@ -14,7 +14,7 @@
   // ---------------- Marks on the passage ----------------
   function decorate(container){
     if (!container) return;
-    const hl = BrpSync.under('hl:'), notes = BrpSync.under('note:');
+    const hl = BrpSync.under('hl:'), notes = BrpSync.under('note:'), marks = BrpSync.under('bm:');
     container.querySelectorAll('.verse[data-ref]').forEach(span => {
       const id = span.dataset.ref;
       COLOURS.forEach(c => span.classList.remove('hl-' + c));
@@ -28,6 +28,14 @@
         span.appendChild(m);
       } else if (!notes[id] && mark) mark.remove();
       else if (mark) mark.title = notes[id];
+      const ribbon = span.querySelector('.bm-mark');
+      if (marks[id] && !ribbon){
+        const r = document.createElement('span');
+        r.className = 'bm-mark';
+        r.textContent = '🔖';
+        r.title = 'Bookmarked';
+        span.insertBefore(r, span.firstChild);
+      } else if (!marks[id] && ribbon) ribbon.remove();
       span.setAttribute('role','button');
       span.setAttribute('tabindex','0');
       span.onkeydown = e => {
@@ -42,7 +50,7 @@
   // The verse's words without its number or note mark.
   function verseText(span){
     const copy = span.cloneNode(true);
-    copy.querySelectorAll('sup, .note-mark').forEach(x => x.remove());
+    copy.querySelectorAll('sup, .note-mark, .bm-mark').forEach(x => x.remove());
     return copy.textContent.trim();
   }
 
@@ -60,6 +68,7 @@
     const colours=ids.map(k=>BrpSync.value('hl:'+k));
     const hl=colours.every(c=>c===colours[0])?colours[0]:null;
     const note=BrpSync.value('note:'+id)||'';
+    const marked=BrpSync.value('bm:'+id);
     const shareText=words+' ('+label+')';
     const sheet = document.createElement('div');
     sheet.id = 'verse-sheet';
@@ -75,6 +84,9 @@
       <div class="vs-tools">
         <button type="button" id="vs-shorter" ${count===1?'disabled':''}>− Verse</button>
         <button type="button" id="vs-longer" ${count>=chapter.length?'disabled':''}>+ Verse</button>
+        <button type="button" id="vs-bm" aria-pressed="${marked?'true':'false'}">${marked?'🔖 Bookmarked':'Bookmark'}</button>
+        ${window.brpAudio && brpAudio.available() ? '<button type="button" id="vs-listen">&#9654; Listen from here</button>' : ''}
+        <button type="button" id="vs-study">${window.brpStudy && brpStudy.forVerse(id) ? '✎ Open study' : 'Study (SOAP)'}</button>
         <button type="button" id="vs-share" ${typeof navigator.share==='function'?'':'hidden'}>Share</button>
       </div>
       <div class="verse-sheet-label">Highlight</div>
@@ -108,6 +120,18 @@
       refresh();redraw(count);
     }
     sheet.querySelectorAll('[data-colour]').forEach(b=>b.onclick=()=>paint(hl===b.dataset.colour?null:b.dataset.colour));
+    $('vs-bm').onclick=()=>{
+      const end=count>1?':'+parse(ids.at(-1)).verse:'';
+      BrpSync.put('bm:'+id, marked && !(count>1 && !String(marked).endsWith(end)) ? null : today()+end);
+      refresh();redraw(count);
+    };
+    if($('vs-listen'))$('vs-listen').onclick=()=>{ save(); brpAudio.playFrom(id); };
+    $('vs-study').onclick=()=>{
+      if(!window.brpStudy)return;
+      const existing=brpStudy.forVerse(id), end=count>1?parse(ids.at(-1)).verse:undefined;
+      save();
+      brpStudy.open(existing,{label,ref:id,end,s:words});
+    };
     const un=$('vs-unhl');
     if(un)un.onclick=()=>paint(null);
     $('vs-share').onclick=async()=>{
@@ -127,30 +151,111 @@
   }
   function closeSheet(){ const s = $('verse-sheet'); if (s) s.remove(); }
 
-  // ---------------- My notes (home) ----------------
+  // ---------------- Journal list ----------------
+  // Every noted, highlighted or bookmarked verse, filtered by kind, colour or
+  // words, in Bible order or most recent first, and exportable as text.
+  const today = () => iso(new Date());
+  const LABELS = {all:'All', notes:'Notes', hl:'Highlights', bm:'Bookmarks'};
+  let view = {kind:'all', colour:null, sort:'bible', q:''};
+  try { Object.assign(view, JSON.parse(localStorage.getItem('brp-journal')) || {}, {q:''}); } catch {}
+  const keep = () => { try { localStorage.setItem('brp-journal', JSON.stringify({kind:view.kind, colour:view.colour, sort:view.sort})); } catch {} };
+
+  function entries(){
+    const hl = BrpSync.under('hl:'), notes = BrpSync.under('note:'), marks = BrpSync.under('bm:');
+    return [...new Set([...Object.keys(hl), ...Object.keys(notes), ...Object.keys(marks)])].map(id => {
+      const r = parse(id), end = marks[id] && String(marks[id]).split(':')[1];
+      return Object.assign(r, {
+        colour: hl[id] || null, note: notes[id] || '', mark: marks[id] ? String(marks[id]).slice(0,10) : null,
+        span: end ? r.label + '–' + end : r.label,
+        time: Math.max(BrpSync.time('hl:'+id), BrpSync.time('note:'+id), BrpSync.time('bm:'+id))
+      });
+    }).filter(r => books.includes(r.book));
+  }
+  const bibleOrder = (a, b) => (books.indexOf(a.book) - books.indexOf(b.book)) || (a.chapter - b.chapter) || (a.verse - b.verse);
+
+  function shown(all){
+    const q = view.q.trim().toLowerCase();
+    return all.filter(r =>
+      (view.kind === 'all' || (view.kind === 'notes' && r.note) || (view.kind === 'bm' && r.mark) ||
+        (view.kind === 'hl' && r.colour && (!view.colour || r.colour === view.colour))) &&
+      (!q || r.span.toLowerCase().includes(q) || r.note.toLowerCase().includes(q))
+    ).sort(view.sort === 'recent' ? (a, b) => b.time - a.time || bibleOrder(a, b) : bibleOrder);
+  }
+
   function drawNotes(){
     const box = $('my-notes');
     if (!box) return;
-    const hl = BrpSync.under('hl:'), notes = BrpSync.under('note:');
-    const ids = [...new Set([...Object.keys(hl), ...Object.keys(notes)])].map(parse)
-      .sort((a, b) => (books.indexOf(a.book) - books.indexOf(b.book)) || (a.chapter - b.chapter) || (a.verse - b.verse));
-    if (!ids.length){
+    const all = entries();
+    if (!all.length){
       box.innerHTML = `<h2 class="extras-title">My notes</h2>
-        <p class="charts-hint">While reading, tap a verse to highlight it or add a note.</p>`;
+        <p class="charts-hint">While reading, tap a verse to highlight it, bookmark it or add a note.</p>`;
       return;
     }
-    let lastBook = '';
+    const count = {all: all.length, notes: all.filter(r => r.note).length, hl: all.filter(r => r.colour).length, bm: all.filter(r => r.mark).length};
+    if (!count[view.kind]) view.kind = 'all';
+    const focused = document.activeElement && document.activeElement.id === 'jn-q';
     box.innerHTML = `<h2 class="extras-title">My notes</h2>
-      <ul class="notes-list">${ids.map(r => {
-        const head = r.book !== lastBook ? `<li class="notes-book">${esc(r.book)}</li>` : '';
-        lastBook = r.book;
-        return head + `<li><button type="button" class="note-item${hl[r.id] ? ' hl-edge-' + hl[r.id] : ''}" data-ref="${esc(r.id)}">
-          <b>${esc(r.label)}</b><span>${notes[r.id] ? esc(notes[r.id]) : 'Highlighted'}</span></button></li>`;
-      }).join('')}</ul>`;
-    box.querySelectorAll('[data-ref]').forEach(b => b.onclick = () => {
+      <div class="jn-chips" role="group" aria-label="Show">${Object.keys(LABELS).map(k =>
+        `<button type="button" class="jn-chip${view.kind === k ? ' on' : ''}" data-kind="${k}" aria-pressed="${view.kind === k}">${LABELS[k]} <small>${count[k]}</small></button>`).join('')}</div>
+      ${view.kind === 'hl' ? `<div class="jn-colours" role="group" aria-label="Colour">${COLOURS.map(c =>
+        `<button type="button" class="swatch hl-swatch-${c}${view.colour === c ? ' on' : ''}" data-colour="${c}" aria-label="Only ${c}" aria-pressed="${view.colour === c}"></button>`).join('')}</div>` : ''}
+      <div class="jn-tools">
+        <input type="search" id="jn-q" placeholder="Search notes" aria-label="Search notes" value="${esc(view.q)}">
+        <select id="jn-sort" aria-label="Order"><option value="bible">Bible order</option><option value="recent">Most recent</option></select>
+        <button type="button" class="download-btn" id="jn-export">Export</button>
+      </div>
+      <ul class="notes-list" id="jn-list"></ul>`;
+    $('jn-sort').value = view.sort;
+    box.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { view.kind = b.dataset.kind; view.colour = null; keep(); drawNotes(); });
+    box.querySelectorAll('.jn-colours [data-colour]').forEach(b => b.onclick = () => { view.colour = view.colour === b.dataset.colour ? null : b.dataset.colour; keep(); drawNotes(); });
+    $('jn-sort').onchange = e => { view.sort = e.target.value; keep(); drawList(all); };
+    $('jn-q').oninput = e => { view.q = e.target.value; drawList(all); };
+    $('jn-export').onclick = () => exportNotes(all);
+    if (focused){ const q = $('jn-q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+    drawList(all);
+  }
+
+  function drawList(all){
+    const list = $('jn-list');
+    const rows = shown(all);
+    if (!rows.length){ list.innerHTML = '<li class="charts-hint">Nothing matches.</li>'; return; }
+    let lastBook = '';
+    list.innerHTML = rows.map(r => {
+      const head = view.sort === 'bible' && r.book !== lastBook ? `<li class="notes-book">${esc(r.book)}</li>` : '';
+      lastBook = r.book;
+      const tags = [r.mark ? '🔖' : '', r.note ? '✎' : ''].join('');
+      const body = r.note ? esc(r.note) : r.mark ? 'Bookmarked ' + esc(r.mark) : 'Highlighted';
+      return head + `<li><button type="button" class="note-item${r.colour ? ' hl-edge-' + r.colour : ''}" data-ref="${esc(r.id)}">
+        <b>${esc(r.span)} <i class="jn-tags">${tags}</i></b><span>${body}</span></button></li>`;
+    }).join('');
+    list.querySelectorAll('[data-ref]').forEach(b => b.onclick = () => {
       const r = parse(b.dataset.ref);
       if (window.BrpOpenVerse) BrpOpenVerse(r.book, r.chapter, r.verse);
     });
+  }
+
+  function exportText(rows){
+    const lines = ['My Bible notes', 'Exported ' + today(), ''];
+    let lastBook = '';
+    rows.slice().sort(bibleOrder).forEach(r => {
+      if (r.book !== lastBook){ lines.push('', r.book.toUpperCase(), ''); lastBook = r.book; }
+      const tags = [r.colour ? 'highlighted ' + r.colour : '', r.mark ? 'bookmarked ' + r.mark : ''].filter(Boolean).join(' · ');
+      lines.push(r.span + (tags ? ' (' + tags + ')' : ''));
+      if (r.note) lines.push(r.note.split('\n').map(l => '  ' + l).join('\n'));
+      lines.push('');
+    });
+    return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  }
+  function exportNotes(all){
+    const rows = shown(all);
+    const study = (window.brpPrayer && typeof BrpPrayer !== 'undefined' ? BrpPrayer.exportText(brpPrayer.entries()) : '') +
+      (window.brpStudy && typeof BrpStudy !== 'undefined' ? BrpStudy.exportText(brpStudy.entries()) : '');
+    const blob = new Blob([exportText(rows.length ? rows : all) + study], {type:'text/plain'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'bible-notes-' + today() + '.txt';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
   // ---------------- Reading streak ----------------
@@ -187,6 +292,6 @@
     drawStreak();
   }
 
-  window.BrpNotes = { decorate, refresh };
+  window.BrpNotes = { decorate, refresh, exportText, entries };
   refresh();
 })();
